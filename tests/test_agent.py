@@ -13,6 +13,7 @@ def test_answers_directly_without_retrieval(store):
     res = agent.ask("hi there")
     assert res.answer == "Hello! How can I help?"
     assert res.used_retrieval is False and res.sources == []
+    assert res.model == "test-model"  # falls back to the configured name
     assert client.calls[0]["tools"][0]["function"]["name"] == "search_documents"
 
 
@@ -72,3 +73,11 @@ def test_step_limit_forces_final_answer(store, sample_dir):
     )
     assert agent.ask("q").answer == "final"
     assert client.calls[-1]["tool_choice"] == "none"
+
+
+def test_reports_model_that_answered(store):
+    resp = chat_response("hi")
+    resp.model = "fallback/model:free"
+    agent, client = make_agent(store, [resp])
+    assert agent.ask("hello").model == "fallback/model:free"
+    assert "extra_body" not in client.calls[0]  # nothing provider-specific unless configured

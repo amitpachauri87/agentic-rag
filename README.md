@@ -1,23 +1,24 @@
 # Agentic RAG System
 
 A small, end-to-end **agentic** Retrieval-Augmented Generation system that is **free and open source**.
-Every library is open source, the chat model is open-weight and served by **Groq's free tier**, and
+Every library is open source, the chat models are open-weight and served free by **OpenRouter**, and
 retrieval is **BM25 keyword search** in pure Python. No model runs on your machine and no paid API is used:
-one free `GROQ_API_KEY` is all you need.
+one free `OPENROUTER_API_KEY` is all you need.
 
 - **Ingestion**: PDF, DOCX and text/Markdown → chunks with overlap → BM25 keyword index (a JSON file in `data/index`).
-- **Retrieval agent**: a tool-calling agent on `openai/gpt-oss-120b` (Apache-2.0 open weights) that *decides* whether retrieval is needed, chooses its own search keywords, can search again with synonyms, and answers with `[n]` citations — or says it doesn't know.
+- **Retrieval agent**: a tool-calling agent on `z-ai/glm-5.3:free` (MIT open weights; falls back to other free open-weight models when busy) that *decides* whether retrieval is needed, chooses its own search keywords, can search again with synonyms, and answers with `[n]` citations — or says it doesn't know.
 - **Interfaces**: browser UI, CLI (`ingest`, `ask`, `chat`, `stats`, `reset`) and a FastAPI service.
 
 | Part | Component | Licence | Runs on |
 |---|---|---|---|
-| Chat model | `openai/gpt-oss-120b` (any Groq model with tool calling) | Apache-2.0 | Groq (free tier) |
+| Chat model | `z-ai/glm-5.3:free` | MIT | OpenRouter (free) |
+| Fallback models | `nvidia/nemotron-3.5-lightning:free`, `google/gemma-4-31b-it:free` | open weights | OpenRouter (free) |
 | Retrieval | BM25 keyword search (pure Python) | MIT (this repo) | inside the app |
 | API / UI | FastAPI, plain HTML/JS | MIT | inside the app |
 
 ## Quick start
 ```bash
-cp .env.example .env            # set GROQ_API_KEY (free: https://console.groq.com/keys)
+cp .env.example .env            # set OPENROUTER_API_KEY (free: https://openrouter.ai/keys)
 scripts/run.sh start            # creates .venv on first run, then open http://localhost:8000
 ```
 
@@ -41,7 +42,7 @@ python -m agentic_rag chat
 
 ## How the agent works
 ```
-user question ──► open LLM on Groq (with search_documents tool)
+user question ──► open LLM on OpenRouter (with search_documents tool)
                     │  needs docs?  no ──► answer directly
                     ▼ yes
               search_documents(keywords, k) ──► BM25 top-k chunks (numbered)
@@ -51,13 +52,16 @@ user question ──► open LLM on Groq (with search_documents tool)
 ```
 
 ## Configuration
-See `.env.example`. `GROQ_API_KEY` is required. Optional: `RAG_CHAT_MODEL` (default `openai/gpt-oss-120b`),
+See `.env.example`. `OPENROUTER_API_KEY` is required. Optional: `RAG_CHAT_MODEL` (default `z-ai/glm-5.3:free`),
+`RAG_FALLBACK_MODELS` (comma-separated, tried in order when the primary is busy),
 `RAG_INDEX_DIR`, `RAG_UPLOAD_DIR`, `RAG_CHUNK_SIZE`, `RAG_CHUNK_OVERLAP`, `RAG_TOP_K`, `RAG_MAX_AGENT_STEPS`.
-Groq's free tier has per-minute and per-day rate limits; the app tells you when you hit them.
+OpenRouter's free models have per-minute and daily request limits and are sometimes busy; the
+app falls back to the next model and tells you when every model is unavailable. The UI shows
+which model answered.
 
 ## Development
 See [AGENTS.md](AGENTS.md) for conventions and [.agents/skills/test-app/SKILL.md](.agents/skills/test-app/SKILL.md) for how to test.
 ```bash
 scripts/test.sh          # install + lint + unit tests + browser E2E tests
-scripts/test.sh --smoke  # + live CLI/API checks against Groq (needs GROQ_API_KEY)
+scripts/test.sh --smoke  # + live CLI/API checks against OpenRouter (needs OPENROUTER_API_KEY)
 ```

@@ -32,9 +32,14 @@ def _llm_error_message(exc: Exception, base_url: str = "", model: str = "") -> s
         getattr(exc, "response", None), "status_code", None
     )
     if status == 401:
-        return "Groq rejected GROQ_API_KEY. Check the key in .env (https://console.groq.com/keys)."
+        return "OpenRouter rejected OPENROUTER_API_KEY. Check the key in .env."
+    if status == 402:
+        return "OpenRouter says this request needs credits. Use a ':free' model (RAG_CHAT_MODEL)."
     if status == 429:
-        return "Groq free-tier rate limit reached. Wait a minute and try again."
+        return (
+            "The free models are busy or your daily free-request limit is reached. "
+            "Wait a minute and try again."
+        )
     body = getattr(exc, "body", None)
     if isinstance(body, str | bytes):
         try:
@@ -84,8 +89,9 @@ def create_app(store=None, agent=None) -> FastAPI:
     @api.get("/config")
     def config():
         return {
-            "host": "Groq",
+            "host": "OpenRouter",
             "chat_model": settings.chat_model,
+            "fallback_models": list(settings.fallback_models),
             "retrieval": "BM25 keyword search",
         }
 

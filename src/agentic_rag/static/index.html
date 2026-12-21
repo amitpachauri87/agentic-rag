@@ -145,12 +145,28 @@ function addMessage(cls, text) {
   return div;
 }
 
+// Minimal, safe markdown: escape all HTML first, then allow **bold** and `code` only.
+function renderAnswer(el, text) {
+  const esc = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  el.innerHTML = esc
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`\n]+)`/g, "<code>$1</code>");
+}
+
 function renderTrace(div, r) {
   const t = document.createElement("div");
   t.className = "trace";
   t.dataset.testid = "trace";
+  if (r.model) {
+    const m = document.createElement("div");
+    m.dataset.testid = "model";
+    m.textContent = `Model: ${r.model}`;
+    t.appendChild(m);
+  }
   if (!r.used_retrieval) {
-    t.textContent = "Answered directly — no search needed.";
+    const d = document.createElement("div");
+    d.textContent = "Answered directly — no search needed.";
+    t.appendChild(d);
   } else {
     const q = document.createElement("div");
     q.textContent = "Searched: " + r.queries.map((x) => `“${x}”`).join(", ");
@@ -194,7 +210,7 @@ $("ask-form").addEventListener("submit", async (e) => {
     });
     pending.className = "msg bot";
     pending.dataset.testid = "answer";
-    pending.textContent = r.answer || "(empty answer)";
+    renderAnswer(pending, r.answer || "(empty answer)");
     renderTrace(pending, r);
     history.push({ role: "user", content: q }, { role: "assistant", content: r.answer });
   } catch (err) {

@@ -1,4 +1,4 @@
-"""Wiring: build the store, Groq client and agent from Settings."""
+"""Wiring: build the store, OpenRouter client and agent from Settings."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from .config import Settings, get_settings
 from .retriever import BM25Store
 
 KEY_HELP = (
-    "GROQ_API_KEY is not set. Create a free key at https://console.groq.com/keys "
-    "and add it to .env as GROQ_API_KEY=gsk_..."
+    "OPENROUTER_API_KEY is not set. Create a free key at https://openrouter.ai/keys "
+    "and add it to .env as OPENROUTER_API_KEY=sk-or-..."
 )
 
 
@@ -23,17 +23,17 @@ def build_store(settings: Settings | None = None) -> BM25Store:
 
 
 def build_llm_client(settings: Settings | None = None):
-    """OpenAI-compatible client for Groq.
+    """OpenAI-compatible client for OpenRouter.
 
-    The `openai` package (Apache-2.0) is only an HTTP client here; requests go to Groq.
+    The `openai` package (Apache-2.0) is only an HTTP client here; requests go to OpenRouter.
     """
     from openai import OpenAI
 
     settings = settings or get_settings()
-    if not settings.groq_api_key:
+    if not settings.api_key:
         raise MissingKey()
     return OpenAI(
-        api_key=settings.groq_api_key, base_url=settings.llm_base_url, timeout=settings.llm_timeout
+        api_key=settings.api_key, base_url=settings.llm_base_url, timeout=settings.llm_timeout
     )
 
 
@@ -45,4 +45,6 @@ def build_agent(store: BM25Store, settings: Settings | None = None, client=None)
         client=client or build_llm_client(settings),
         top_k=settings.top_k,
         max_steps=settings.max_agent_steps,
+        # OpenRouter tries these in order when the primary model is busy or rate-limited.
+        extra_body={"models": list(settings.fallback_models)} if settings.fallback_models else None,
     )

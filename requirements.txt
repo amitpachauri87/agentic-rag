@@ -1,8 +1,8 @@
-# All components are open source (licence in brackets). The chat model is open-weight, served by
-# Groq's free tier. Retrieval is BM25 keyword search in pure Python: no models run locally.
+# All components are open source (licence in brackets). The chat models are open-weight, served
+# free by OpenRouter. Retrieval is BM25 keyword search in pure Python: no models run locally.
 
 # Core
-openai>=3.0,<4           # [Apache-2.0] HTTP client for Groq's OpenAI-compatible API
+openai>=3.0,<4           # [Apache-2.0] HTTP client for OpenRouter's OpenAI-compatible API
 python-dotenv>=1.0       # [BSD]
 pydantic>=2.6            # [MIT]
 

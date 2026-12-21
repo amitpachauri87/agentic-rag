@@ -4,7 +4,7 @@
 # Usage:
 #   scripts/test.sh            # install deps (if needed) + lint + unit tests + browser E2E tests
 #   scripts/test.sh --no-e2e   # skip the browser E2E tests
-#   scripts/test.sh --smoke    # also run live CLI + API smoke tests against Groq (needs GROQ_API_KEY)
+#   scripts/test.sh --smoke    # also run live CLI + API smoke tests against OpenRouter (needs OPENROUTER_API_KEY)
 #   scripts/test.sh --fix      # auto-fix lint/format issues before checking
 set -euo pipefail
 
@@ -79,7 +79,7 @@ fi
 # 5. Live smoke tests (optional) ----------------------------------------------
 if [[ $SMOKE -eq 1 ]]; then
   if [[ -f .env ]]; then set -a; source .env; set +a; fi
-  [[ -n "${GROQ_API_KEY:-}" ]] || fail "--smoke needs GROQ_API_KEY (environment or .env)"
+  [[ -n "${OPENROUTER_API_KEY:-}" ]] || fail "--smoke needs OPENROUTER_API_KEY (environment or .env)"
   export PYTHONPATH="$ROOT/src"
   export RAG_INDEX_DIR="$(mktemp -d)/index"
   export RAG_UPLOAD_DIR="$(mktemp -d)/uploads"
@@ -110,7 +110,7 @@ if [[ $SMOKE -eq 1 ]]; then
     || fail "/ingest failed"
   echo
   RESP="$(curl -sf -H 'Content-Type: application/json' \
-    -d '{"question":"What is agentic RAG?"}' "localhost:$PORT/ask")" || fail "/ask failed"
+    -d '{"question":"According to my documents, what does this demo use for retrieval and for generation?"}' "localhost:$PORT/ask")" || fail "/ask failed"
   echo "$RESP"
   grep -q '"used_retrieval":true' <<<"$RESP" || fail "Expected /ask to use retrieval"
   ok "API smoke test passed"

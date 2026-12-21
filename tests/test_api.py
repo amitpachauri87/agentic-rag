@@ -57,17 +57,18 @@ def test_llm_error_message_uses_provider_detail():
     assert _llm_error_message(FakeAPIError()) == "LLM request failed (400): Bad key."
 
 
-def test_error_messages_for_groq():
+def test_error_messages_for_openrouter():
     from types import SimpleNamespace
 
     from agentic_rag.api import _llm_error_message
     from agentic_rag.app import MissingKey
 
-    assert "GROQ_API_KEY" in _llm_error_message(MissingKey())
+    assert "OPENROUTER_API_KEY" in _llm_error_message(MissingKey())
 
     class Status(Exception):
         def __init__(self, code):
             self.response = SimpleNamespace(status_code=code)
 
-    assert "rejected GROQ_API_KEY" in _llm_error_message(Status(401))
-    assert "rate limit" in _llm_error_message(Status(429))
+    assert "rejected OPENROUTER_API_KEY" in _llm_error_message(Status(401))
+    assert "busy" in _llm_error_message(Status(429))
+    assert ":free" in _llm_error_message(Status(402))

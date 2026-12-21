@@ -5,4 +5,4 @@ from a knowledge base. In an *agentic* RAG system the model itself decides when 
 needed, what to search for, and whether to search again before answering.
 
 This demo indexes document chunks with BM25 keyword search and uses an open-weight language
-model served by Groq for generation. Supported input formats are PDF, DOCX and plain text / Markdown.
+model served by OpenRouter for generation. Supported input formats are PDF, DOCX and plain text / Markdown.

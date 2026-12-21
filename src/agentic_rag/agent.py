@@ -73,6 +73,7 @@ class Source:
 class AgentResult:
     answer: str
     used_retrieval: bool
+    model: str | None = None  # model that actually answered (may be a fallback)
     queries: list[str] = field(default_factory=list)
     sources: list[Source] = field(default_factory=list)
 
@@ -85,12 +86,14 @@ class RetrievalAgent:
         client,
         top_k: int = 4,
         max_steps: int = 4,
+        extra_body: dict | None = None,
     ):
-        self.client = client  # OpenAI-compatible chat client (Groq)
+        self.client = client  # OpenAI-compatible chat client (OpenRouter)
         self.store = store
         self.model = model
         self.top_k = top_k
         self.max_steps = max_steps
+        self.extra_body = extra_body  # provider-specific options, e.g. OpenRouter fallbacks
 
     def _run_search(self, args: dict, result: AgentResult) -> str:
         query = str(args.get("query", "")).strip()
@@ -136,13 +139,16 @@ class RetrievalAgent:
         for step in range(self.max_steps + 1):
             # On the final step, force an answer so the loop always terminates.
             tool_choice = "none" if step == self.max_steps else "auto"
+            kwargs = {"extra_body": self.extra_body} if self.extra_body else {}
             resp = self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
                 tools=[SEARCH_TOOL],
                 tool_choice=tool_choice,
                 temperature=0,
+                **kwargs,
             )
+            result.model = getattr(resp, "model", None) or self.model
             msg = resp.choices[0].message
             tool_calls = getattr(msg, "tool_calls", None) or []
             if not tool_calls:

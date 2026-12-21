@@ -12,7 +12,7 @@ All commands run from the repository root.
 scripts/test.sh            # install deps (if needed) + lint + unit tests + browser E2E tests
 scripts/test.sh --fix      # auto-fix lint/format first
 scripts/test.sh --no-e2e   # skip browser tests
-scripts/test.sh --smoke    # also live CLI + API checks against Groq (needs GROQ_API_KEY)
+scripts/test.sh --smoke    # also live CLI + API checks against OpenRouter (needs OPENROUTER_API_KEY)
 ```
 It exits non-zero on the first failure. The manual steps below are what it runs.
 
@@ -22,9 +22,9 @@ python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python -m playwright install chromium   # browser for E2E tests (once)
-cp .env.example .env                    # then set GROQ_API_KEY (free, console.groq.com/keys)
+cp .env.example .env                    # then set OPENROUTER_API_KEY (free, openrouter.ai/keys)
 ```
-No models are downloaded: the chat model runs on Groq and retrieval is BM25 in pure Python.
+No models are downloaded: the chat model runs on OpenRouter and retrieval is BM25 in pure Python.
 
 ## 2. Lint (must pass)
 ```bash
@@ -50,7 +50,7 @@ PDF/DOCX/TXT, retrieval answer with citations and sources, greeting without sear
 multi-turn chat, unsupported file error, LLM failure shown to the user. The LLM is a
 `ScriptedLLM` (tests/e2e/conftest.py), so results are deterministic.
 
-## 5. Live smoke test (requires `GROQ_API_KEY`)
+## 5. Live smoke test (requires `OPENROUTER_API_KEY`)
 ```bash
 export RAG_INDEX_DIR=/tmp/rag-smoke-index PYTHONPATH=src
 python -m agentic_rag reset
@@ -72,7 +72,9 @@ API docs: http://localhost:8000/docs
 Steps 1–4 are mandatory and sufficient for CI. State in the PR that live smoke tests were skipped.
 
 ## Troubleshooting
-- `GROQ_API_KEY is not set` / `rejected GROQ_API_KEY`: create a free key at https://console.groq.com/keys.
-- `rate limit reached`: Groq free-tier limit; wait a minute (or switch to `RAG_CHAT_MODEL=openai/gpt-oss-20b`).
-- Model errors (decommissioned / no tool support): pick another model at https://console.groq.com/docs/models.
+- `OPENROUTER_API_KEY is not set` / `rejected`: create a free key at https://openrouter.ai/keys.
+- `free models are busy`: every model in RAG_CHAT_MODEL + RAG_FALLBACK_MODELS was rate-limited, or the
+  daily free-request limit was hit. Wait and retry, or add other `:free` models with tool support
+  (https://openrouter.ai/models?q=free&supported_parameters=tools) to RAG_FALLBACK_MODELS.
+- `needs credits` (402): the model is not free; use a model id ending in `:free`.
 - `Executable doesn't exist ... chromium`: run `python -m playwright install chromium`.

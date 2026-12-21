@@ -61,6 +61,7 @@ def test_greeting_answered_without_search(page: Page, live_url):
     answer = page.get_by_test_id("answer").last
     expect(answer).to_contain_text("Hello!")
     expect(answer.get_by_test_id("trace")).to_contain_text("no search needed")
+    expect(answer.get_by_test_id("model")).to_contain_text("Model:")
 
 
 def test_multi_turn_conversation(page: Page, live_url, sample_dir):
@@ -94,3 +95,23 @@ def test_reupload_same_file_does_not_duplicate(page: Page, live_url, sample_dir)
     upload(page, sample_dir / "notes.txt")
     expect(page.get_by_test_id("chunk-count")).to_have_text(first)
     expect(page.get_by_test_id("file-list").locator("li")).to_have_count(1)
+
+
+def test_answer_renders_bold_but_never_html(page: Page, make_server):
+    from tests.conftest import chat_response
+
+    class MarkdownLLM:
+        def __init__(self):
+            from types import SimpleNamespace
+
+            self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+        def _create(self, **_):
+            return chat_response("Formats: **PDF** and <img src=x onerror=alert(1)>")
+
+    page.goto(make_server(llm=MarkdownLLM()))
+    ask(page, "hello")
+    answer = page.get_by_test_id("answer").last
+    expect(answer.locator("strong")).to_have_text("PDF")
+    expect(answer.locator("img")).to_have_count(0)
+    expect(answer).to_contain_text("<img src=x")

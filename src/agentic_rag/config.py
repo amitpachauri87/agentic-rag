@@ -1,7 +1,8 @@
 """Runtime configuration, read from environment variables (and an optional .env file).
 
 Free and open source, nothing runs locally but this app:
-  * Chat LLM: an open-weight model on Groq's free tier (OpenAI-compatible API), GROQ_API_KEY.
+  * Chat LLM: free open-weight models on OpenRouter (OpenAI-compatible API), OPENROUTER_API_KEY.
+    Free models are often busy, so OpenRouter falls back through RAG_FALLBACK_MODELS.
   * Retrieval: BM25 keyword search in pure Python (no embedding model).
 """
 
@@ -15,8 +16,9 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-DEFAULT_LLM_BASE_URL = "https://api.groq.com/openai/v1"
-DEFAULT_CHAT_MODEL = "openai/gpt-oss-120b"  # open weights, Apache-2.0, supports tool calling
+DEFAULT_LLM_BASE_URL = "https://openrouter.ai/api/v1"
+DEFAULT_CHAT_MODEL = "z-ai/glm-5.3:free"  # GLM, MIT licence, supports tool calling
+DEFAULT_FALLBACK_MODELS = "nvidia/nemotron-3.5-lightning:free,google/gemma-4-31b-it:free"
 
 
 def _int(name: str, default: int) -> int:
@@ -25,11 +27,18 @@ def _int(name: str, default: int) -> int:
 
 @dataclass(frozen=True)
 class Settings:
-    groq_api_key: str = field(default_factory=lambda: os.getenv("GROQ_API_KEY", ""))
+    api_key: str = field(default_factory=lambda: os.getenv("OPENROUTER_API_KEY", ""))
     llm_base_url: str = field(
         default_factory=lambda: os.getenv("RAG_LLM_BASE_URL", DEFAULT_LLM_BASE_URL)
     )
     chat_model: str = field(default_factory=lambda: os.getenv("RAG_CHAT_MODEL", DEFAULT_CHAT_MODEL))
+    fallback_models: tuple[str, ...] = field(
+        default_factory=lambda: tuple(
+            m.strip()
+            for m in os.getenv("RAG_FALLBACK_MODELS", DEFAULT_FALLBACK_MODELS).split(",")
+            if m.strip()
+        )
+    )
     llm_timeout: int = field(default_factory=lambda: _int("RAG_LLM_TIMEOUT", 60))
     index_dir: Path = field(default_factory=lambda: Path(os.getenv("RAG_INDEX_DIR", "data/index")))
     upload_dir: Path = field(
