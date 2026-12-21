@@ -35,6 +35,7 @@ def ingest_paths(
         if not docs:
             report.skipped[str(path)] = "no extractable text"
             continue
+        store.remove_source(str(path))  # re-ingesting a file replaces its old chunks
         all_chunks.extend(chunk_documents(docs, chunk_size, chunk_overlap))
         report.files.append(str(path))
     report.chunks = store.add(all_chunks)

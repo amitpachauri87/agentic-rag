@@ -81,15 +81,11 @@ class RetrievalAgent:
         self,
         store: FaissStore,
         model: str,
-        client=None,
+        client,
         top_k: int = 4,
         max_steps: int = 4,
     ):
-        if client is None:
-            from openai import OpenAI
-
-            client = OpenAI()
-        self.client = client
+        self.client = client  # any OpenAI-compatible chat client (xAI Grok, OpenAI, ...)
         self.store = store
         self.model = model
         self.top_k = top_k

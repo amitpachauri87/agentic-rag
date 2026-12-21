@@ -66,6 +66,16 @@ class FaissStore:
         self.docs.extend(docs)
         return len(docs)
 
+    def remove_source(self, source: str) -> int:
+        """Delete every chunk whose metadata source equals `source`. Returns chunks removed."""
+        ids = [i for i, d in enumerate(self.docs) if d.metadata.get("source") == source]
+        if not ids or self.index is None:
+            return 0
+        self.index.remove_ids(np.asarray(ids, dtype="int64"))  # flat index re-packs ids
+        drop = set(ids)
+        self.docs = [d for i, d in enumerate(self.docs) if i not in drop]
+        return len(ids)
+
     def search(self, query: str, k: int = 4) -> list[SearchResult]:
         if self.index is None or not self.docs:
             return []

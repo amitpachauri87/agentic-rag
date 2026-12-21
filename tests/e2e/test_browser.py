@@ -1,0 +1,96 @@
+"""Browser E2E tests: upload documents and chat through the real UI."""
+
+from __future__ import annotations
+
+import pytest
+from playwright.sync_api import Page, expect
+
+from tests.e2e.conftest import FailingLLM
+
+pytestmark = pytest.mark.e2e
+
+
+def upload(page: Page, *paths):
+    page.get_by_test_id("file-input").set_input_files([str(p) for p in paths])
+    expect(page.get_by_test_id("upload-status")).to_contain_text("Added", timeout=15_000)
+
+
+def ask(page: Page, question: str):
+    page.get_by_test_id("question").fill(question)
+    page.get_by_test_id("question").press("Enter")
+
+
+def test_page_loads_with_empty_knowledge_base(page: Page, live_url):
+    page.goto(live_url)
+    expect(page).to_have_title("Agentic RAG")
+    expect(page.get_by_test_id("file-list")).to_contain_text("No documents yet")
+    expect(page.get_by_test_id("config")).to_contain_text("LLM:")
+
+
+def test_upload_pdf_docx_txt_and_list_them(page: Page, live_url, sample_dir):
+    page.goto(live_url)
+    upload(
+        page,
+        sample_dir / "notes.txt",
+        sample_dir / "falcon.docx",
+        sample_dir / "policy.pdf",
+    )
+    expect(page.get_by_test_id("upload-status")).to_contain_text("Added 3 file(s)")
+    files = page.get_by_test_id("file-list")
+    for name in ("notes.txt", "falcon.docx", "policy.pdf"):
+        expect(files).to_contain_text(name)
+    expect(page.get_by_test_id("chunk-count")).to_contain_text("chunks")
+
+
+def test_question_uses_retrieval_and_shows_sources(page: Page, live_url, sample_dir):
+    page.goto(live_url)
+    upload(page, sample_dir / "notes.txt", sample_dir / "policy.pdf")
+    ask(page, "How many vacation days do employees receive?")
+
+    answer = page.get_by_test_id("answer").last
+    expect(answer).to_contain_text("25 vacation days", timeout=15_000)
+    expect(answer).to_contain_text("[1]")
+    expect(answer.get_by_test_id("trace")).to_contain_text("Searched:")
+    answer.get_by_text("Sources").click()
+    expect(answer.get_by_test_id("source").first).to_contain_text("policy.pdf")
+
+
+def test_greeting_answered_without_search(page: Page, live_url):
+    page.goto(live_url)
+    ask(page, "Hi there")
+    answer = page.get_by_test_id("answer").last
+    expect(answer).to_contain_text("Hello!")
+    expect(answer.get_by_test_id("trace")).to_contain_text("no search needed")
+
+
+def test_multi_turn_conversation(page: Page, live_url, sample_dir):
+    page.goto(live_url)
+    upload(page, sample_dir / "falcon.docx")
+    ask(page, "hello")
+    expect(page.get_by_test_id("answer")).to_have_count(1)
+    ask(page, "When did Project Falcon launch?")
+    expect(page.get_by_test_id("answer")).to_have_count(2, timeout=15_000)
+    expect(page.get_by_test_id("answer").last).to_contain_text("March 2024")
+
+
+def test_unsupported_upload_shows_error(page: Page, live_url, sample_dir):
+    page.goto(live_url)
+    page.get_by_test_id("file-input").set_input_files(str(sample_dir / "ignored.xyz"))
+    status = page.get_by_test_id("upload-status")
+    expect(status).to_contain_text("Unsupported file type")
+
+
+def test_llm_failure_is_shown_to_user(page: Page, make_server):
+    page.goto(make_server(llm=FailingLLM()))
+    ask(page, "anything")
+    expect(page.get_by_test_id("error")).to_contain_text("Incorrect API key")
+
+
+def test_reupload_same_file_does_not_duplicate(page: Page, live_url, sample_dir):
+    page.goto(live_url)
+    upload(page, sample_dir / "notes.txt")
+    first = page.get_by_test_id("chunk-count").text_content()
+    page.get_by_test_id("upload-status").evaluate("el => el.textContent = ''")
+    upload(page, sample_dir / "notes.txt")
+    expect(page.get_by_test_id("chunk-count")).to_have_text(first)
+    expect(page.get_by_test_id("file-list").locator("li")).to_have_count(1)

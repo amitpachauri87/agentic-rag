@@ -1,18 +1,40 @@
-"""FastAPI service. Run: `uvicorn agentic_rag.api:app --app-dir src`."""
+"""FastAPI service + browser UI. Run: `uvicorn agentic_rag.api:app --app-dir src`."""
 
 from __future__ import annotations
 
+import json
 import shutil
 from dataclasses import asdict
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from .app import build_agent, build_store
+from .app import MissingAPIKey, build_agent, build_store
 from .config import get_settings
 from .ingest import ingest_paths
 from .loaders import SUPPORTED_EXTENSIONS
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+def _llm_error_message(exc: Exception) -> str:
+    """Turn an upstream LLM error into a short, readable message (never includes the key)."""
+    body = getattr(exc, "body", None)
+    if isinstance(body, str | bytes):
+        try:
+            body = json.loads(body)
+        except ValueError:
+            body = {"message": body.decode() if isinstance(body, bytes) else body}
+    detail = None
+    if isinstance(body, dict):
+        err = body.get("error")
+        detail = err.get("message") if isinstance(err, dict) else err
+        detail = detail or body.get("message")
+    status = getattr(exc, "status_code", None)
+    msg = str(detail or exc)
+    return f"LLM request failed ({status}): {msg}" if status else f"LLM request failed: {msg}"
 
 
 class AskRequest(BaseModel):
@@ -34,16 +56,30 @@ def create_app(store=None, agent=None) -> FastAPI:
             state["agent"] = build_agent(get_store(), settings)
         return state["agent"]
 
-    api = FastAPI(title="Agentic RAG", version="0.1.0")
+    api = FastAPI(title="Agentic RAG", version="0.2.0")
+
+    @api.get("/", include_in_schema=False)
+    def index():
+        return FileResponse(STATIC_DIR / "index.html")
 
     @api.get("/health")
     def health():
         return {"status": "ok"}
 
+    @api.get("/config")
+    def config():
+        return {
+            "llm_provider": settings.llm_provider,
+            "chat_model": settings.chat_model,
+            "embedding_provider": settings.embedding_provider,
+            "embedding_model": settings.embedding_model,
+        }
+
     @api.get("/stats")
     def stats():
         s = get_store()
-        return {"chunks": len(s), "files": sorted({d.metadata.get("source") for d in s.docs})}
+        files = sorted({Path(d.metadata.get("source", "?")).name for d in s.docs})
+        return {"chunks": len(s), "files": files}
 
     @api.post("/ingest")
     def ingest(files: list[UploadFile] = File(...)):  # noqa: B008
@@ -70,7 +106,16 @@ def create_app(store=None, agent=None) -> FastAPI:
     def ask(req: AskRequest):
         if not req.question.strip():
             raise HTTPException(400, "question must not be empty")
-        return asdict(get_agent().ask(req.question, history=req.history))
+        try:
+            result = get_agent().ask(req.question, history=req.history)
+        except MissingAPIKey as exc:
+            raise HTTPException(503, str(exc)) from exc
+        except Exception as exc:  # upstream LLM errors (auth, rate limit, network)
+            raise HTTPException(502, _llm_error_message(exc)) from exc
+        body = asdict(result)
+        for s in body["sources"]:
+            s["source"] = Path(s["source"]).name
+        return body
 
     return api
 

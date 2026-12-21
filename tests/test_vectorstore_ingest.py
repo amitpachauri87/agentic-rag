@@ -49,3 +49,25 @@ def test_ingest_reports_bad_files(store, tmp_path):
     report = ingest_paths(store, [bad])
     assert str(bad) in report.skipped
     assert report.chunks == 0
+
+
+def test_reingest_replaces_instead_of_duplicating(store, sample_dir):
+    ingest_paths(store, [sample_dir / "notes.txt", sample_dir / "falcon.docx"], 200, 20)
+    before = len(store)
+    ingest_paths(store, [sample_dir / "notes.txt"], 200, 20)
+    assert len(store) == before
+    hits = store.search("capital of Zubrowka", k=before)
+    assert len({(h.document.text, h.document.metadata["source"]) for h in hits}) == len(hits)
+    assert (
+        store.search("Project Falcon budget", k=1)[0]
+        .document.metadata["source"]
+        .endswith("falcon.docx")
+    )
+
+
+def test_remove_source(store):
+    store.add([Document("alpha", {"source": "a"}), Document("beta", {"source": "b"})])
+    assert store.remove_source("a") == 1
+    assert [d.metadata["source"] for d in store.docs] == ["b"]
+    assert store.search("beta", k=5)[0].document.metadata["source"] == "b"
+    assert store.remove_source("missing") == 0

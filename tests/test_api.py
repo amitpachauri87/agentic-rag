@@ -36,3 +36,19 @@ def test_api_rejects_bad_input(store):
     assert api.post("/ask", json={"question": "  "}).status_code == 400
     r = api.post("/ingest", files=[("files", ("x.exe", b"bin"))])
     assert r.status_code == 400
+
+
+def test_llm_error_message_uses_provider_detail():
+    from agentic_rag.api import _llm_error_message
+
+    class FakeAPIError(Exception):
+        status_code = 400
+        body = {"code": "invalid-argument", "error": "Incorrect API key provided."}
+
+    assert _llm_error_message(FakeAPIError("Error code: 400")) == (
+        "LLM request failed (400): Incorrect API key provided."
+    )
+    assert _llm_error_message(RuntimeError("boom")) == "LLM request failed: boom"
+
+    FakeAPIError.body = '{"code": "invalid-argument", "error": "Bad key."}'  # SDK 3: JSON string
+    assert _llm_error_message(FakeAPIError()) == "LLM request failed (400): Bad key."

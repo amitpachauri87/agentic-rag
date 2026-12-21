@@ -2,8 +2,9 @@
 # Install, lint and test the Agentic RAG app.
 #
 # Usage:
-#   scripts/test.sh            # install deps (if needed) + lint + unit tests
-#   scripts/test.sh --smoke    # also run live CLI + API smoke tests (needs OPENAI_API_KEY)
+#   scripts/test.sh            # install deps (if needed) + lint + unit tests + browser E2E tests
+#   scripts/test.sh --no-e2e   # skip the browser E2E tests
+#   scripts/test.sh --smoke    # also run live CLI + API smoke tests against Grok (needs XAI_API_KEY)
 #   scripts/test.sh --fix      # auto-fix lint/format issues before checking
 set -euo pipefail
 
@@ -12,11 +13,13 @@ cd "$ROOT"
 
 SMOKE=0
 FIX=0
+E2E=1
 for arg in "$@"; do
   case "$arg" in
     --smoke) SMOKE=1 ;;
     --fix) FIX=1 ;;
-    -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+    --no-e2e) E2E=0 ;;
+    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -44,6 +47,11 @@ if [[ ! -f "$STAMP" || "$(cat "$STAMP")" != "$REQ_SHA" ]]; then
 fi
 ok "Dependencies installed"
 
+if [[ $E2E -eq 1 ]] && ! ls "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"/chromium* >/dev/null 2>&1; then
+  step "Installing Chromium for Playwright"
+  python -m playwright install chromium
+fi
+
 # 2. Lint ----------------------------------------------------------------------
 if [[ $FIX -eq 1 ]]; then
   step "Auto-fixing lint and formatting"
@@ -58,12 +66,22 @@ ok "Lint passed"
 
 # 3. Unit tests (offline) ------------------------------------------------------
 step "Unit tests (pytest)"
-pytest -q || fail "Unit tests failed"
+pytest -q -m "not e2e" || fail "Unit tests failed"
 ok "Unit tests passed"
 
-# 4. Live smoke tests (optional) ----------------------------------------------
+# 4. Browser E2E tests (real server + headless Chromium, scripted LLM) ----------
+if [[ $E2E -eq 1 ]]; then
+  step "Browser E2E tests (Playwright)"
+  pytest -q -m e2e || fail "E2E tests failed (debug with: pytest -m e2e --headed --slowmo 300)"
+  ok "E2E tests passed"
+fi
+
+# 5. Live smoke tests (optional) ----------------------------------------------
 if [[ $SMOKE -eq 1 ]]; then
-  [[ -n "${OPENAI_API_KEY:-}" ]] || fail "--smoke needs OPENAI_API_KEY in the environment"
+  if [[ -f .env ]]; then set -a; source .env; set +a; fi
+  KEY_VAR=XAI_API_KEY
+  [[ "${RAG_LLM_PROVIDER:-xai}" == "openai" ]] && KEY_VAR=OPENAI_API_KEY
+  [[ -n "${!KEY_VAR:-}" ]] || fail "--smoke needs $KEY_VAR (environment or .env)"
   export PYTHONPATH="$ROOT/src"
   export RAG_INDEX_DIR="$(mktemp -d)/index"
   export RAG_UPLOAD_DIR="$(mktemp -d)/uploads"
