@@ -1,0 +1,185 @@
+"""Retrieval agent.
+
+The LLM is given a `search_documents` tool and decides for itself:
+  * whether retrieval is needed at all (small talk / general questions are answered directly),
+  * what query to send (it may rewrite or decompose the user's question),
+  * whether to search again with a different query if the first results are insufficient.
+It then answers grounded in the retrieved chunks, citing sources as [n].
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+
+from .vectorstore import FaissStore, SearchResult
+
+SYSTEM_PROMPT = """You are a helpful assistant with access to a private document knowledge base \
+via the `search_documents` tool.
+
+Rules:
+- Decide whether the question needs information from the knowledge base. Greetings, small talk \
+and generic questions that do not concern the user's documents can be answered directly without \
+searching.
+- When the question may concern the documents, call `search_documents` with a focused query. \
+Rewrite vague questions into precise search queries. For multi-part questions you may search \
+several times with different queries.
+- If results are irrelevant or insufficient, try one reformulated query before giving up.
+- Ground answers in retrieved passages and cite them inline as [n], using the numbers shown in \
+the tool output. If the knowledge base does not contain the answer, say so plainly — never \
+invent facts or citations.
+- Be concise."""
+
+SEARCH_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "search_documents",
+        "description": (
+            "Semantic search over the user's ingested documents (PDF, DOCX, text). "
+            "Returns the most relevant passages with numbered citations."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "A focused, self-contained search query.",
+                },
+                "k": {
+                    "type": "integer",
+                    "description": "Number of passages to return (1-10).",
+                    "minimum": 1,
+                    "maximum": 10,
+                },
+            },
+            "required": ["query"],
+        },
+    },
+}
+
+
+@dataclass
+class Source:
+    id: int
+    source: str
+    page: int | None
+    chunk: int | None
+    score: float
+    text: str
+
+
+@dataclass
+class AgentResult:
+    answer: str
+    used_retrieval: bool
+    queries: list[str] = field(default_factory=list)
+    sources: list[Source] = field(default_factory=list)
+
+
+class RetrievalAgent:
+    def __init__(
+        self,
+        store: FaissStore,
+        model: str,
+        client=None,
+        top_k: int = 4,
+        max_steps: int = 4,
+    ):
+        if client is None:
+            from openai import OpenAI
+
+            client = OpenAI()
+        self.client = client
+        self.store = store
+        self.model = model
+        self.top_k = top_k
+        self.max_steps = max_steps
+
+    def _run_search(self, args: dict, result: AgentResult) -> str:
+        query = str(args.get("query", "")).strip()
+        k = max(1, min(int(args.get("k") or self.top_k), 10))
+        result.queries.append(query)
+        hits: list[SearchResult] = self.store.search(query, k=k) if query else []
+        if not hits:
+            return "No relevant passages found in the knowledge base."
+        lines = []
+        for hit in hits:
+            meta = hit.document.metadata
+            # de-duplicate sources across multiple searches, keep stable numbering
+            existing = next(
+                (
+                    s
+                    for s in result.sources
+                    if s.source == meta.get("source")
+                    and s.page == meta.get("page")
+                    and s.chunk == meta.get("chunk")
+                ),
+                None,
+            )
+            if existing is None:
+                existing = Source(
+                    id=len(result.sources) + 1,
+                    source=meta.get("source", "unknown"),
+                    page=meta.get("page"),
+                    chunk=meta.get("chunk"),
+                    score=hit.score,
+                    text=hit.document.text,
+                )
+                result.sources.append(existing)
+            loc = existing.source + (f" (page {existing.page})" if existing.page else "")
+            lines.append(f"[{existing.id}] {loc}\n{hit.document.text}")
+        return "\n\n---\n\n".join(lines)
+
+    def ask(self, question: str, history: list[dict] | None = None) -> AgentResult:
+        messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
+        messages.extend(history or [])
+        messages.append({"role": "user", "content": question})
+        result = AgentResult(answer="", used_retrieval=False)
+
+        for step in range(self.max_steps + 1):
+            # On the final step, force an answer so the loop always terminates.
+            tool_choice = "none" if step == self.max_steps else "auto"
+            resp = self.client.chat.completions.create(
+                model=self.model,
+                messages=messages,
+                tools=[SEARCH_TOOL],
+                tool_choice=tool_choice,
+                temperature=0,
+            )
+            msg = resp.choices[0].message
+            tool_calls = getattr(msg, "tool_calls", None) or []
+            if not tool_calls:
+                result.answer = (msg.content or "").strip()
+                return result
+
+            result.used_retrieval = True
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": msg.content,
+                    "tool_calls": [
+                        {
+                            "id": tc.id,
+                            "type": "function",
+                            "function": {
+                                "name": tc.function.name,
+                                "arguments": tc.function.arguments,
+                            },
+                        }
+                        for tc in tool_calls
+                    ],
+                }
+            )
+            for tc in tool_calls:
+                if tc.function.name == "search_documents":
+                    try:
+                        args = json.loads(tc.function.arguments or "{}")
+                    except json.JSONDecodeError:
+                        args = {}
+                    output = self._run_search(args, result)
+                else:
+                    output = f"Unknown tool: {tc.function.name}"
+                messages.append({"role": "tool", "tool_call_id": tc.id, "content": output})
+
+        result.answer = result.answer or "I could not produce an answer."
+        return result
