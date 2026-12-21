@@ -47,3 +47,15 @@ def test_client_points_at_xai(monkeypatch):
     monkeypatch.setenv("XAI_API_KEY", "test-key")
     client = build_llm_client(Settings())
     assert str(client.base_url).startswith("https://api.x.ai/v1")
+
+
+def test_gemini_provider(monkeypatch):
+    monkeypatch.setenv("RAG_LLM_PROVIDER", "gemini")
+    monkeypatch.delenv("RAG_CHAT_MODEL", raising=False)
+    monkeypatch.delenv("RAG_LLM_BASE_URL", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    s = Settings()
+    assert s.llm_key_env == "GEMINI_API_KEY"
+    assert s.chat_model.startswith("gemini")
+    client = build_llm_client(s)
+    assert "generativelanguage.googleapis.com" in str(client.base_url)

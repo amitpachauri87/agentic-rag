@@ -50,5 +50,8 @@ def test_llm_error_message_uses_provider_detail():
     )
     assert _llm_error_message(RuntimeError("boom")) == "LLM request failed: boom"
 
+    FakeAPIError.body = '[{"error": {"code": 403, "message": "Billing required."}}]'  # Gemini
+    assert _llm_error_message(FakeAPIError()) == "LLM request failed (400): Billing required."
+
     FakeAPIError.body = '{"code": "invalid-argument", "error": "Bad key."}'  # SDK 3: JSON string
     assert _llm_error_message(FakeAPIError()) == "LLM request failed (400): Bad key."

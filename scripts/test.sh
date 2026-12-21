@@ -4,7 +4,7 @@
 # Usage:
 #   scripts/test.sh            # install deps (if needed) + lint + unit tests + browser E2E tests
 #   scripts/test.sh --no-e2e   # skip the browser E2E tests
-#   scripts/test.sh --smoke    # also run live CLI + API smoke tests against Grok (needs XAI_API_KEY)
+#   scripts/test.sh --smoke    # also run live CLI + API smoke tests against the configured LLM (needs its key)
 #   scripts/test.sh --fix      # auto-fix lint/format issues before checking
 set -euo pipefail
 
@@ -79,8 +79,11 @@ fi
 # 5. Live smoke tests (optional) ----------------------------------------------
 if [[ $SMOKE -eq 1 ]]; then
   if [[ -f .env ]]; then set -a; source .env; set +a; fi
-  KEY_VAR=XAI_API_KEY
-  [[ "${RAG_LLM_PROVIDER:-xai}" == "openai" ]] && KEY_VAR=OPENAI_API_KEY
+  case "${RAG_LLM_PROVIDER:-xai}" in
+    openai) KEY_VAR=OPENAI_API_KEY ;;
+    gemini) KEY_VAR=GEMINI_API_KEY ;;
+    *) KEY_VAR=XAI_API_KEY ;;
+  esac
   [[ -n "${!KEY_VAR:-}" ]] || fail "--smoke needs $KEY_VAR (environment or .env)"
   export PYTHONPATH="$ROOT/src"
   export RAG_INDEX_DIR="$(mktemp -d)/index"

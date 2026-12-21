@@ -27,6 +27,8 @@ def _llm_error_message(exc: Exception) -> str:
             body = json.loads(body)
         except ValueError:
             body = {"message": body.decode() if isinstance(body, bytes) else body}
+    if isinstance(body, list) and body:  # Gemini wraps errors in a list
+        body = body[0]
     detail = None
     if isinstance(body, dict):
         err = body.get("error")

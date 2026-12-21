@@ -17,6 +17,11 @@ LLM_PROVIDERS = {
         "key_env": "XAI_API_KEY",
         "default_model": "grok-4",
     },
+    "gemini": {
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+        "key_env": "GEMINI_API_KEY",
+        "default_model": "gemini-flash-latest",
+    },
     "openai": {
         "base_url": None,
         "key_env": "OPENAI_API_KEY",
