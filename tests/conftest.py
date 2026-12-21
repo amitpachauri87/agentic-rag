@@ -1,32 +1,13 @@
-"""Shared fixtures. No test touches the network: embeddings and the LLM are faked."""
+"""Shared fixtures. No test touches the network: the LLM is faked."""
 
 from __future__ import annotations
 
-import hashlib
 import json
-import re
 from types import SimpleNamespace
 
-import numpy as np
 import pytest
 
-from agentic_rag.vectorstore import FaissStore
-
-DIM = 256
-
-
-class FakeEmbedder:
-    """Deterministic bag-of-words hashing embedder: shared words -> similar vectors."""
-
-    def embed(self, texts: list[str]) -> np.ndarray:
-        out = np.zeros((len(texts), DIM), dtype="float32")
-        for i, t in enumerate(texts):
-            for w in re.findall(r"[a-z0-9]+", t.lower()):
-                h = int(hashlib.md5(w.encode()).hexdigest(), 16)
-                out[i, h % DIM] += 1.0
-            if not out[i].any():
-                out[i, 0] = 1.0
-        return out
+from agentic_rag.retriever import BM25Store
 
 
 def tool_call(query: str, call_id: str = "call_1", k: int | None = None):
@@ -57,13 +38,8 @@ class FakeChatClient:
 
 
 @pytest.fixture
-def embedder():
-    return FakeEmbedder()
-
-
-@pytest.fixture
-def store(tmp_path, embedder):
-    return FaissStore(embedder, tmp_path / "index")
+def store(tmp_path):
+    return BM25Store(tmp_path / "index")
 
 
 @pytest.fixture

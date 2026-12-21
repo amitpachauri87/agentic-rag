@@ -57,20 +57,17 @@ def test_llm_error_message_uses_provider_detail():
     assert _llm_error_message(FakeAPIError()) == "LLM request failed (400): Bad key."
 
 
-def test_error_messages_for_hosted_service():
+def test_error_messages_for_groq():
     from types import SimpleNamespace
 
     from agentic_rag.api import _llm_error_message
-    from agentic_rag.app import MissingToken
+    from agentic_rag.app import MissingKey
 
-    assert "HF_TOKEN" in _llm_error_message(MissingToken())
+    assert "GROQ_API_KEY" in _llm_error_message(MissingKey())
 
     class Status(Exception):
         def __init__(self, code):
-            self.response = SimpleNamespace(status_code=code)  # huggingface_hub style
+            self.response = SimpleNamespace(status_code=code)
 
-    assert "rejected HF_TOKEN" in _llm_error_message(Status(401))
-    assert "needs billing set up (402)" in _llm_error_message(Status(402))
-    e = Status(402)
-    e.server_message = "Add a card to get free credits."
-    assert _llm_error_message(e).endswith("Add a card to get free credits.")
+    assert "rejected GROQ_API_KEY" in _llm_error_message(Status(401))
+    assert "rate limit" in _llm_error_message(Status(429))

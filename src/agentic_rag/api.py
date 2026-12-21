@@ -11,7 +11,7 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from .app import MissingToken, build_agent, build_store
+from .app import MissingKey, build_agent, build_store
 from .config import get_settings
 from .ingest import ingest_paths
 from .loaders import SUPPORTED_EXTENSIONS
@@ -21,7 +21,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 
 def _llm_error_message(exc: Exception, base_url: str = "", model: str = "") -> str:
     """Turn a hosted-model error into a short, readable message (never includes the token)."""
-    if isinstance(exc, MissingToken):
+    if isinstance(exc, MissingKey):
         return str(exc)
     name = type(exc).__name__
     if name == "APITimeoutError":
@@ -32,15 +32,9 @@ def _llm_error_message(exc: Exception, base_url: str = "", model: str = "") -> s
         getattr(exc, "response", None), "status_code", None
     )
     if status == 401:
-        return "Hugging Face rejected HF_TOKEN. Check the token in .env."
-    if status == 402:
-        reason = getattr(exc, "server_message", None)  # huggingface_hub errors
-        body = getattr(exc, "body", None)  # openai-client errors
-        if not reason and isinstance(body, dict):
-            reason = body.get("error") if isinstance(body.get("error"), str) else None
-        return "Hugging Face Inference needs billing set up (402): " + (
-            reason or "see https://huggingface.co/settings/billing"
-        )
+        return "Groq rejected GROQ_API_KEY. Check the key in .env (https://console.groq.com/keys)."
+    if status == 429:
+        return "Groq free-tier rate limit reached. Wait a minute and try again."
     body = getattr(exc, "body", None)
     if isinstance(body, str | bytes):
         try:
@@ -90,9 +84,9 @@ def create_app(store=None, agent=None) -> FastAPI:
     @api.get("/config")
     def config():
         return {
-            "host": "Hugging Face",
+            "host": "Groq",
             "chat_model": settings.chat_model,
-            "embedding_model": settings.embedding_model,
+            "retrieval": "BM25 keyword search",
         }
 
     @api.get("/stats")
@@ -114,10 +108,7 @@ def create_app(store=None, agent=None) -> FastAPI:
             with dest.open("wb") as out:
                 shutil.copyfileobj(f.file, out)
             saved.append(dest)
-        try:
-            report = ingest_paths(get_store(), saved, settings.chunk_size, settings.chunk_overlap)
-        except Exception as exc:  # embedding service errors
-            raise HTTPException(502, _llm_error_message(exc, "Hugging Face")) from exc
+        report = ingest_paths(get_store(), saved, settings.chunk_size, settings.chunk_overlap)
         return {
             "files": [Path(p).name for p in report.files],
             "skipped": {Path(k).name: v for k, v in report.skipped.items()},
@@ -131,7 +122,7 @@ def create_app(store=None, agent=None) -> FastAPI:
             raise HTTPException(400, "question must not be empty")
         try:
             result = get_agent().ask(req.question, history=req.history)
-        except Exception as exc:  # hosted model errors (token, credits, network, model)
+        except Exception as exc:  # hosted model errors (key, rate limit, network, model)
             msg = _llm_error_message(exc, settings.llm_base_url, settings.chat_model)
             raise HTTPException(502, msg) from exc
         body = asdict(result)

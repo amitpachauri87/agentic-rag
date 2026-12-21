@@ -1,6 +1,6 @@
 from agentic_rag.ingest import ingest_paths
 from agentic_rag.loaders import Document
-from agentic_rag.vectorstore import FaissStore
+from agentic_rag.retriever import BM25Store, tokenize
 
 
 def test_empty_store_search(store):
@@ -15,15 +15,16 @@ def test_add_and_search_ranks_relevant_first(store):
         ]
     )
     hits = store.search("why do cats purr", k=2)
-    assert hits[0].document.metadata["source"] == "a"
-    assert hits[0].score >= hits[1].score
+    assert [h.document.metadata["source"] for h in hits] == ["a"]  # BM25 returns only matches
+    hits = store.search("cats launch", k=2)
+    assert len(hits) == 2 and hits[0].score >= hits[1].score
 
 
-def test_persistence_roundtrip(tmp_path, embedder):
-    s1 = FaissStore(embedder, tmp_path / "idx")
+def test_persistence_roundtrip(tmp_path):
+    s1 = BM25Store(tmp_path / "idx")
     s1.add([Document("persistent knowledge about otters", {"source": "o"})])
     s1.save()
-    s2 = FaissStore(embedder, tmp_path / "idx")
+    s2 = BM25Store(tmp_path / "idx")
     assert len(s2) == 1
     assert s2.search("otters")[0].document.metadata["source"] == "o"
 
@@ -71,3 +72,25 @@ def test_remove_source(store):
     assert [d.metadata["source"] for d in store.docs] == ["b"]
     assert store.search("beta", k=5)[0].document.metadata["source"] == "b"
     assert store.remove_source("missing") == 0
+
+
+def test_tokenize_stems_and_drops_stopwords():
+    assert tokenize("How many vacation days are there?") == ["many", "vacation", "day"]
+    assert tokenize("Launched launching launch") == ["launch", "launch", "launch"]
+
+
+def test_no_match_returns_empty(store):
+    store.add([Document("cats purr", {"source": "a"})])
+    assert store.search("quantum chromodynamics") == []
+    assert store.search("the of and") == []  # only stopwords
+
+
+def test_rare_terms_outrank_common_ones(store):
+    store.add(
+        [
+            Document("report report report summary", {"source": "common"}),
+            Document("report on the zeppelin incident", {"source": "rare"}),
+            Document("report about budgets", {"source": "other"}),
+        ]
+    )
+    assert store.search("zeppelin report", k=1)[0].document.metadata["source"] == "rare"

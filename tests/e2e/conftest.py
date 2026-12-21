@@ -2,8 +2,8 @@
 
 The LLM is replaced by `ScriptedLLM`, which behaves like a tool-calling model:
 greetings are answered directly, anything else triggers `search_documents` and the answer
-quotes the top passage with a [1] citation. Embeddings use the offline FakeEmbedder.
-Everything else (HTTP, FastAPI, ingestion, FAISS, agent loop, browser UI) is real.
+quotes the top passage with a [1] citation.
+Everything else (HTTP, FastAPI, ingestion, BM25 index, agent loop, browser UI) is real.
 """
 
 from __future__ import annotations
@@ -18,8 +18,8 @@ import uvicorn
 
 from agentic_rag.agent import RetrievalAgent
 from agentic_rag.api import create_app
-from agentic_rag.vectorstore import FaissStore
-from tests.conftest import FakeEmbedder, chat_response, tool_call
+from agentic_rag.retriever import BM25Store
+from tests.conftest import chat_response, tool_call
 
 GREETING = re.compile(r"^\s*(hi|hello|hey)\b", re.I)
 
@@ -79,7 +79,7 @@ def make_server(tmp_path, monkeypatch):
     started = []
 
     def factory(llm=None):
-        store = FaissStore(FakeEmbedder(), tmp_path / "index")
+        store = BM25Store(tmp_path / "index")
         agent = RetrievalAgent(store, model="scripted", client=llm or ScriptedLLM())
         server, thread, url = _serve(create_app(store=store, agent=agent))
         started.append((server, thread))

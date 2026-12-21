@@ -1,11 +1,8 @@
-# All components are open source (licence in brackets) and every model is open-weight,
-# hosted on Hugging Face's free Inference Providers. Nothing is run locally but this app.
+# All components are open source (licence in brackets). The chat model is open-weight, served by
+# Groq's free tier. Retrieval is BM25 keyword search in pure Python: no models run locally.
 
 # Core
-openai>=3.0,<4           # [Apache-2.0] HTTP client for HF's OpenAI-compatible chat router
-huggingface_hub>=0.30    # [Apache-2.0] HF Inference client (embeddings)
-faiss-cpu>=1.8           # [MIT] vector index (a file inside data/index)
-numpy>=1.26              # [BSD]
+openai>=3.0,<4           # [Apache-2.0] HTTP client for Groq's OpenAI-compatible API
 python-dotenv>=1.0       # [BSD]
 pydantic>=2.6            # [MIT]
 

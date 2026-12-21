@@ -12,7 +12,7 @@ All commands run from the repository root.
 scripts/test.sh            # install deps (if needed) + lint + unit tests + browser E2E tests
 scripts/test.sh --fix      # auto-fix lint/format first
 scripts/test.sh --no-e2e   # skip browser tests
-scripts/test.sh --smoke    # also live CLI + API checks against Hugging Face (needs HF_TOKEN)
+scripts/test.sh --smoke    # also live CLI + API checks against Groq (needs GROQ_API_KEY)
 ```
 It exits non-zero on the first failure. The manual steps below are what it runs.
 
@@ -22,9 +22,9 @@ python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python -m playwright install chromium   # browser for E2E tests (once)
-cp .env.example .env                    # then set HF_TOKEN (free, huggingface.co/settings/tokens)
+cp .env.example .env                    # then set GROQ_API_KEY (free, console.groq.com/keys)
 ```
-No models are downloaded: chat and embeddings run on Hugging Face.
+No models are downloaded: the chat model runs on Groq and retrieval is BM25 in pure Python.
 
 ## 2. Lint (must pass)
 ```bash
@@ -36,9 +36,9 @@ ruff format --check .            # fix with: ruff format .
 ```bash
 pytest -q -m "not e2e"
 ```
-Covers loaders (PDF/DOCX/TXT), chunking, FAISS persistence, ingestion, provider config,
+Covers loaders (PDF/DOCX/TXT), chunking, BM25 search and persistence, ingestion, config,
 the agent loop (direct answer, retrieve-then-answer, multi-search de-dup, empty index,
-step limit) and the API. The LLM and embeddings are faked in `tests/conftest.py`.
+step limit) and the API. The LLM is faked in `tests/conftest.py`.
 
 ## 4. Browser E2E tests (must pass, offline, no API key)
 ```bash
@@ -50,7 +50,7 @@ PDF/DOCX/TXT, retrieval answer with citations and sources, greeting without sear
 multi-turn chat, unsupported file error, LLM failure shown to the user. The LLM is a
 `ScriptedLLM` (tests/e2e/conftest.py), so results are deterministic.
 
-## 5. Live smoke test (requires `HF_TOKEN`)
+## 5. Live smoke test (requires `GROQ_API_KEY`)
 ```bash
 export RAG_INDEX_DIR=/tmp/rag-smoke-index PYTHONPATH=src
 python -m agentic_rag reset
@@ -72,8 +72,7 @@ API docs: http://localhost:8000/docs
 Steps 1–4 are mandatory and sufficient for CI. State in the PR that live smoke tests were skipped.
 
 ## Troubleshooting
-- `HF_TOKEN is not set` / `rejected HF_TOKEN`: create a fine-grained token with "Make calls to Inference Providers".
-- `needs billing set up (402)`: HF requires a verified card on the account to grant the free monthly credit (or pre-paid credits).
-- Model errors (not found / no tool support): set `RAG_CHAT_MODEL` to another open model listed at https://huggingface.co/models?inference_provider=all&other=conversational
-- `Embedding dimension ... != index dimension`: embedding model changed; `python -m agentic_rag reset` and re-ingest.
+- `GROQ_API_KEY is not set` / `rejected GROQ_API_KEY`: create a free key at https://console.groq.com/keys.
+- `rate limit reached`: Groq free-tier limit; wait a minute (or switch to `RAG_CHAT_MODEL=openai/gpt-oss-20b`).
+- Model errors (decommissioned / no tool support): pick another model at https://console.groq.com/docs/models.
 - `Executable doesn't exist ... chromium`: run `python -m playwright install chromium`.

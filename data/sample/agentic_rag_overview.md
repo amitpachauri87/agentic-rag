@@ -4,5 +4,5 @@ Retrieval-Augmented Generation (RAG) grounds a language model's answers in docum
 from a knowledge base. In an *agentic* RAG system the model itself decides when retrieval is
 needed, what to search for, and whether to search again before answering.
 
-This demo stores document chunks in a local FAISS index and uses OpenAI models for embeddings
-and generation. Supported input formats are PDF, DOCX and plain text / Markdown.
+This demo indexes document chunks with BM25 keyword search and uses an open-weight language
+model served by Groq for generation. Supported input formats are PDF, DOCX and plain text / Markdown.

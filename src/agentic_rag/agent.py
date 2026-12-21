@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 
-from .vectorstore import FaissStore, SearchResult
+from .retriever import BM25Store, SearchResult
 
 SYSTEM_PROMPT = """You are a helpful assistant with access to a private document knowledge base \
 via the `search_documents` tool.
@@ -21,10 +21,11 @@ Rules:
 - Decide whether the question needs information from the knowledge base. Greetings, small talk \
 and generic questions that do not concern the user's documents can be answered directly without \
 searching.
-- When the question may concern the documents, call `search_documents` with a focused query. \
-Rewrite vague questions into precise search queries. For multi-part questions you may search \
-several times with different queries.
-- If results are irrelevant or insufficient, try one reformulated query before giving up.
+- When the question may concern the documents, call `search_documents`. It is a KEYWORD search \
+(BM25), so use the distinctive words likely to appear in the text, not a full sentence \
+(e.g. "vacation days per year" rather than "how much time off do I get"). For multi-part \
+questions you may search several times with different queries.
+- If results are irrelevant or empty, retry once with synonyms or related terms before giving up.
 - Ground answers in retrieved passages and cite them inline as [n], using the numbers shown in \
 the tool output. If the knowledge base does not contain the answer, say so plainly — never \
 invent facts or citations.
@@ -35,7 +36,7 @@ SEARCH_TOOL = {
     "function": {
         "name": "search_documents",
         "description": (
-            "Semantic search over the user's ingested documents (PDF, DOCX, text). "
+            "Keyword (BM25) search over the user's ingested documents (PDF, DOCX, text). "
             "Returns the most relevant passages with numbered citations."
         ),
         "parameters": {
@@ -43,7 +44,7 @@ SEARCH_TOOL = {
             "properties": {
                 "query": {
                     "type": "string",
-                    "description": "A focused, self-contained search query.",
+                    "description": "Keywords likely to appear in the relevant passage.",
                 },
                 "k": {
                     "type": "integer",
@@ -79,13 +80,13 @@ class AgentResult:
 class RetrievalAgent:
     def __init__(
         self,
-        store: FaissStore,
+        store: BM25Store,
         model: str,
         client,
         top_k: int = 4,
         max_steps: int = 4,
     ):
-        self.client = client  # OpenAI-compatible chat client (Hugging Face router)
+        self.client = client  # OpenAI-compatible chat client (Groq)
         self.store = store
         self.model = model
         self.top_k = top_k

@@ -96,7 +96,7 @@ async function api(path, opts) {
 async function loadConfig() {
   try {
     const c = await api("/config");
-    $("config").textContent = `${c.host} · LLM: ${c.chat_model} · Embeddings: ${c.embedding_model}`;
+    $("config").textContent = `${c.host} · LLM: ${c.chat_model} · Retrieval: ${c.retrieval}`;
   } catch { $("config").textContent = ""; }
 }
 

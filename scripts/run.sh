@@ -22,7 +22,7 @@ if [[ ! -x .venv/bin/uvicorn ]]; then
   python3 -m venv .venv
   .venv/bin/pip install -q -r requirements.txt
 fi
-[[ -f .env ]] || echo "warning: no .env file; copy .env.example to .env and set HF_TOKEN" >&2
+[[ -f .env ]] || echo "warning: no .env file; copy .env.example to .env and set GROQ_API_KEY" >&2
 
 running() { [[ -f "$PIDFILE" ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
 

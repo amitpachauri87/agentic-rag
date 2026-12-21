@@ -1,4 +1,4 @@
-"""Ingestion pipeline: load -> chunk -> embed -> store."""
+"""Ingestion pipeline: load -> chunk -> index (BM25)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .chunking import chunk_documents
 from .loaders import iter_files, load_file
-from .vectorstore import FaissStore
+from .retriever import BM25Store
 
 
 @dataclass
@@ -19,7 +19,7 @@ class IngestReport:
 
 
 def ingest_paths(
-    store: FaissStore,
+    store: BM25Store,
     paths: Iterable[str | Path],
     chunk_size: int = 1000,
     chunk_overlap: int = 200,

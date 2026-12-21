@@ -4,7 +4,7 @@
 # Usage:
 #   scripts/test.sh            # install deps (if needed) + lint + unit tests + browser E2E tests
 #   scripts/test.sh --no-e2e   # skip the browser E2E tests
-#   scripts/test.sh --smoke    # also run live CLI + API smoke tests against Hugging Face (needs HF_TOKEN)
+#   scripts/test.sh --smoke    # also run live CLI + API smoke tests against Groq (needs GROQ_API_KEY)
 #   scripts/test.sh --fix      # auto-fix lint/format issues before checking
 set -euo pipefail
 
@@ -79,7 +79,7 @@ fi
 # 5. Live smoke tests (optional) ----------------------------------------------
 if [[ $SMOKE -eq 1 ]]; then
   if [[ -f .env ]]; then set -a; source .env; set +a; fi
-  [[ -n "${HF_TOKEN:-}" ]] || fail "--smoke needs HF_TOKEN (environment or .env)"
+  [[ -n "${GROQ_API_KEY:-}" ]] || fail "--smoke needs GROQ_API_KEY (environment or .env)"
   export PYTHONPATH="$ROOT/src"
   export RAG_INDEX_DIR="$(mktemp -d)/index"
   export RAG_UPLOAD_DIR="$(mktemp -d)/uploads"
