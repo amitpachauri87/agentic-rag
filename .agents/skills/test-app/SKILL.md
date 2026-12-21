@@ -61,7 +61,9 @@ python -m agentic_rag ask "Hi!"                                              # e
 
 ## 6. Run in the browser
 ```bash
-uvicorn agentic_rag.api:app --app-dir src --port 8000
+scripts/run.sh start      # or: scripts/run.sh (foreground, auto-reload)
+scripts/run.sh restart    # after editing .env
+scripts/run.sh stop
 ```
 Open http://localhost:8000 — upload files on the left, chat on the right.
 API docs: http://localhost:8000/docs
@@ -71,7 +73,7 @@ Steps 1–4 are mandatory and sufficient for CI. State in the PR that live smoke
 
 ## Troubleshooting
 - `HF_TOKEN is not set` / `rejected HF_TOKEN`: create a fine-grained token with "Make calls to Inference Providers".
-- `credits are used up`: the free monthly HF credit is exhausted; it resets monthly.
+- `needs billing set up (402)`: HF requires a verified card on the account to grant the free monthly credit (or pre-paid credits).
 - Model errors (not found / no tool support): set `RAG_CHAT_MODEL` to another open model listed at https://huggingface.co/models?inference_provider=all&other=conversational
 - `Embedding dimension ... != index dimension`: embedding model changed; `python -m agentic_rag reset` and re-ingest.
 - `Executable doesn't exist ... chromium`: run `python -m playwright install chromium`.

@@ -21,8 +21,17 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env            # set HF_TOKEN (free: huggingface.co/settings/tokens)
 
-uvicorn agentic_rag.api:app --app-dir src --port 8000
-# open http://localhost:8000
+scripts/run.sh start            # open http://localhost:8000
+```
+
+Server commands:
+```bash
+scripts/run.sh            # foreground with auto-reload (Ctrl-C to stop)
+scripts/run.sh start      # start in the background
+scripts/run.sh restart    # restart (after editing .env)
+scripts/run.sh stop       # stop
+scripts/run.sh status     # is it running?
+scripts/run.sh logs       # follow the log
 ```
 
 CLI:

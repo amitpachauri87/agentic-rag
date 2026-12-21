@@ -22,6 +22,7 @@ src/agentic_rag/
   cli.py          python -m agentic_rag {ingest,ask,chat,stats,reset}
   api.py          FastAPI: / (browser UI) /health /config /stats /ingest /ask
   static/         index.html, the browser UI (no external dependencies)
+scripts/run.sh    start/stop/restart/status/logs for the web app
 scripts/test.sh   one-shot install + lint + unit + browser E2E tests (+ --smoke)
 tests/            pytest unit suite; conftest.py has FakeEmbedder + FakeChatClient
 tests/e2e/        Playwright browser tests against a live server (ScriptedLLM, marker `e2e`)

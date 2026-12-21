@@ -70,4 +70,7 @@ def test_error_messages_for_hosted_service():
             self.response = SimpleNamespace(status_code=code)  # huggingface_hub style
 
     assert "rejected HF_TOKEN" in _llm_error_message(Status(401))
-    assert "credits are used up" in _llm_error_message(Status(402))
+    assert "needs billing set up (402)" in _llm_error_message(Status(402))
+    e = Status(402)
+    e.server_message = "Add a card to get free credits."
+    assert _llm_error_message(e).endswith("Add a card to get free credits.")

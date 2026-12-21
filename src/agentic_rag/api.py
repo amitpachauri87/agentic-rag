@@ -34,9 +34,12 @@ def _llm_error_message(exc: Exception, base_url: str = "", model: str = "") -> s
     if status == 401:
         return "Hugging Face rejected HF_TOKEN. Check the token in .env."
     if status == 402:
-        return (
-            "Your free Hugging Face Inference credits are used up for this month. "
-            "They reset monthly; see https://huggingface.co/settings/billing."
+        reason = getattr(exc, "server_message", None)  # huggingface_hub errors
+        body = getattr(exc, "body", None)  # openai-client errors
+        if not reason and isinstance(body, dict):
+            reason = body.get("error") if isinstance(body.get("error"), str) else None
+        return "Hugging Face Inference needs billing set up (402): " + (
+            reason or "see https://huggingface.co/settings/billing"
         )
     body = getattr(exc, "body", None)
     if isinstance(body, str | bytes):
