@@ -12,7 +12,10 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 
+from .log import get_logger, preview
 from .retriever import BM25Store, SearchResult
+
+log = get_logger("agent")
 
 SYSTEM_PROMPT = """You are a helpful assistant with access to a private document knowledge base \
 via the `search_documents` tool.
@@ -101,6 +104,7 @@ class RetrievalAgent:
         result.queries.append(query)
         hits: list[SearchResult] = self.store.search(query, k=k) if query else []
         if not hits:
+            log.info("CONTEXT -> LLM: no passages found for %r", query)
             return "No relevant passages found in the knowledge base."
         lines = []
         for hit in hits:
@@ -128,9 +132,19 @@ class RetrievalAgent:
                 result.sources.append(existing)
             loc = existing.source + (f" (page {existing.page})" if existing.page else "")
             lines.append(f"[{existing.id}] {loc}\n{hit.document.text}")
-        return "\n\n---\n\n".join(lines)
+        context = "\n\n---\n\n".join(lines)
+        log.info(
+            "CONTEXT -> LLM: %d passage(s), %d chars (~%d tokens), citations %s",
+            len(lines),
+            len(context),
+            len(context) // 4,
+            [line.split("]", 1)[0] + "]" for line in lines],
+        )
+        log.debug("CONTEXT -> LLM full text:\n%s", context)
+        return context
 
     def ask(self, question: str, history: list[dict] | None = None) -> AgentResult:
+        log.info("QUESTION: %s", preview(question, 160))
         messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
         messages.extend(history or [])
         messages.append({"role": "user", "content": question})
@@ -140,6 +154,13 @@ class RetrievalAgent:
             # On the final step, force an answer so the loop always terminates.
             tool_choice = "none" if step == self.max_steps else "auto"
             kwargs = {"extra_body": self.extra_body} if self.extra_body else {}
+            log.info(
+                "LLM call step %d: model=%s, %d message(s), tool_choice=%s",
+                step + 1,
+                self.model,
+                len(messages),
+                tool_choice,
+            )
             resp = self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
@@ -153,7 +174,17 @@ class RetrievalAgent:
             tool_calls = getattr(msg, "tool_calls", None) or []
             if not tool_calls:
                 result.answer = (msg.content or "").strip()
+                log.info(
+                    "LLM answered (model=%s, retrieval=%s): %s",
+                    result.model,
+                    result.used_retrieval,
+                    preview(result.answer, 120),
+                )
                 return result
+            log.info(
+                "LLM requested tool(s): %s",
+                [f"{tc.function.name}({tc.function.arguments})" for tc in tool_calls],
+            )
 
             result.used_retrieval = True
             messages.append(

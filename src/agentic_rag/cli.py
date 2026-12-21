@@ -8,6 +8,7 @@ import sys
 from .app import build_agent, build_store
 from .config import get_settings
 from .ingest import ingest_paths
+from .log import setup_logging
 
 
 def _print_result(res) -> None:
@@ -30,6 +31,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("stats", help="Show index statistics")
     sub.add_parser("reset", help="Delete the index")
     args = parser.parse_args(argv)
+    setup_logging()
 
     settings = get_settings()
     store = build_store(settings)

@@ -13,6 +13,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .loaders import Document
+from .log import get_logger, preview
+
+log = get_logger("retriever")
 
 DOCS_FILE = "docs.jsonl"
 LEGACY_FILES = ("index.faiss",)  # from the earlier embedding-based version
@@ -86,7 +89,31 @@ class BM25Store:
             self._total_len += sum(tf.values())
 
     def add(self, docs: list[Document]) -> int:
+        """Index chunks for BM25 (this step replaces embedding generation)."""
+        if not docs:
+            return 0
+        vocab_before = len(self._df)
         self._index(docs)
+        new_tokens = sum(sum(tf.values()) for tf in self._tfs[-len(docs) :])
+        log.info(
+            "INDEXING %d chunk(s): %d tokens, %d new terms -> index now %d chunk(s), "
+            "%d unique terms, avg %.0f tokens/chunk",
+            len(docs),
+            new_tokens,
+            len(self._df) - vocab_before,
+            len(self.docs),
+            len(self._df),
+            self._total_len / len(self.docs),
+        )
+        for d, tf in zip(docs, self._tfs[-len(docs) :], strict=True):
+            top = ", ".join(t for t, _ in tf.most_common(5))
+            log.debug(
+                "  indexed %s#%s: %d tokens, top terms: %s",
+                d.metadata.get("source"),
+                d.metadata.get("chunk"),
+                sum(tf.values()),
+                top,
+            )
         return len(docs)
 
     def remove_source(self, source: str) -> int:
@@ -94,6 +121,7 @@ class BM25Store:
         keep = [d for d in self.docs if d.metadata.get("source") != source]
         removed = len(self.docs) - len(keep)
         if removed:
+            log.info("INDEXING removed %d old chunk(s) of %s (re-ingest)", removed, source)
             self.docs, self._tfs, self._df, self._total_len = [], [], Counter(), 0
             self._index(keep)
         return removed
@@ -102,6 +130,11 @@ class BM25Store:
     def search(self, query: str, k: int = 4) -> list[SearchResult]:
         terms = set(tokenize(query))
         if not self.docs or not terms:
+            log.info(
+                "RETRIEVAL query=%r -> no search (%s)",
+                query,
+                "index is empty" if not self.docs else "no searchable terms",
+            )
             return []
         n = len(self.docs)
         avg_len = self._total_len / n or 1.0
@@ -123,4 +156,24 @@ class BM25Store:
             if score > 0:
                 scored.append((score, i))
         scored.sort(reverse=True)
-        return [SearchResult(self.docs[i], s) for s, i in scored[:k]]
+        results = [SearchResult(self.docs[i], s) for s, i in scored[:k]]
+        log.info(
+            "RETRIEVAL query=%r terms=%s k=%d -> %d match(es) of %d chunk(s)",
+            query,
+            sorted(terms),
+            k,
+            len(scored),
+            n,
+        )
+        for rank, r in enumerate(results, start=1):
+            meta = r.document.metadata
+            log.info(
+                "  #%d score=%.3f %s%s chunk %s: %s",
+                rank,
+                r.score,
+                meta.get("source"),
+                f" p.{meta['page']}" if meta.get("page") else "",
+                meta.get("chunk"),
+                preview(r.document.text, 80),
+            )
+        return results

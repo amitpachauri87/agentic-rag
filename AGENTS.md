@@ -14,6 +14,7 @@ Exposed via a CLI, a FastAPI service and a browser UI.
 ## Layout
 ```
 src/agentic_rag/
+  log.py          console logging (RAG_LOG_LEVEL): LOAD/CHUNKING/INDEXING/RETRIEVAL/CONTEXT/LLM
   config.py       Settings from env vars (OPENROUTER_API_KEY, RAG_*) / .env
   loaders.py      PDF/DOCX/text -> Document(text, metadata{source, page})
   chunking.py     Recursive character splitter with overlap

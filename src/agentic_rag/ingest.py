@@ -8,7 +8,10 @@ from pathlib import Path
 
 from .chunking import chunk_documents
 from .loaders import iter_files, load_file
+from .log import get_logger
 from .retriever import BM25Store
+
+log = get_logger("ingest")
 
 
 @dataclass
@@ -31,10 +34,13 @@ def ingest_paths(
             docs = load_file(path)
         except Exception as exc:  # keep going on bad files, report them
             report.skipped[str(path)] = str(exc)
+            log.warning("LOAD skipped %s: %s", path, exc)
             continue
         if not docs:
             report.skipped[str(path)] = "no extractable text"
+            log.warning("LOAD skipped %s: no extractable text", path)
             continue
+        log.info("LOAD %s: %d section(s)/page(s)", path, len(docs))
         store.remove_source(str(path))  # re-ingesting a file replaces its old chunks
         all_chunks.extend(chunk_documents(docs, chunk_size, chunk_overlap))
         report.files.append(str(path))

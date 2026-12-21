@@ -15,6 +15,7 @@ from .app import MissingKey, build_agent, build_store
 from .config import get_settings
 from .ingest import ingest_paths
 from .loaders import SUPPORTED_EXTENSIONS
+from .log import setup_logging
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -63,6 +64,7 @@ class AskRequest(BaseModel):
 
 
 def create_app(store=None, agent=None) -> FastAPI:
+    setup_logging()
     settings = get_settings()
     state: dict = {"store": store, "agent": agent}
 

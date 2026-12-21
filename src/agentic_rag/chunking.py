@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from .loaders import Document
+from .log import get_logger, preview
+
+log = get_logger("chunking")
 
 DEFAULT_SEPARATORS = ["\n\n", "\n", ". ", " ", ""]
 
@@ -52,6 +55,20 @@ def chunk_documents(
 ) -> list[Document]:
     out: list[Document] = []
     for doc in docs:
-        for i, chunk in enumerate(split_text(doc.text, chunk_size, chunk_overlap)):
+        pieces = split_text(doc.text, chunk_size, chunk_overlap)
+        page = doc.metadata.get("page")
+        sizes = [len(c) for c in pieces]
+        log.info(
+            "CHUNKING %s%s: %d chars -> %d chunk(s) (size=%d, overlap=%d, min/avg/max=%s)",
+            doc.metadata.get("source", "?"),
+            f" page {page}" if page else "",
+            len(doc.text),
+            len(pieces),
+            chunk_size,
+            chunk_overlap,
+            f"{min(sizes)}/{sum(sizes) // len(sizes)}/{max(sizes)}" if sizes else "-",
+        )
+        for i, chunk in enumerate(pieces):
+            log.debug("  chunk %d (%d chars): %s", i, len(chunk), preview(chunk))
             out.append(Document(text=chunk, metadata={**doc.metadata, "chunk": i}))
     return out

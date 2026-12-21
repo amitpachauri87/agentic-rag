@@ -59,6 +59,22 @@ OpenRouter's free models have per-minute and daily request limits and are someti
 app falls back to the next model and tells you when every model is unavailable. The UI shows
 which model answered.
 
+## Console logs
+The server log (`scripts/run.sh logs`, or the terminal with `scripts/run.sh`) shows each pipeline step:
+```
+LOAD       data/uploads/policy.pdf: 3 section(s)/page(s)
+CHUNKING   data/uploads/policy.pdf page 1: 2140 chars -> 3 chunk(s) (size=1000, overlap=200, ...)
+INDEXING   3 chunk(s): 310 tokens, 120 new terms -> index now 3 chunk(s), 120 unique terms
+QUESTION   How many vacation days do I get?
+LLM call   step 1: model=z-ai/glm-5.3:free, 2 message(s), tool_choice=auto
+RETRIEVAL  query='vacation days' terms=['day', 'vacation'] k=4 -> 1 match(es) of 3 chunk(s)
+             #1 score=1.234 data/uploads/policy.pdf p.1 chunk 0: Employees receive 25 vacation days…
+CONTEXT -> LLM: 1 passage(s), 412 chars (~103 tokens), citations ['[1]']
+LLM answered (model=nvidia/nemotron-3.5-lightning:free, retrieval=True): Employees receive 25…
+```
+Set `RAG_LOG_LEVEL=DEBUG` in `.env` to also print every chunk preview, indexed top terms and the
+full context text sent to the model.
+
 ## Development
 See [AGENTS.md](AGENTS.md) for conventions and [.agents/skills/test-app/SKILL.md](.agents/skills/test-app/SKILL.md) for how to test.
 ```bash
