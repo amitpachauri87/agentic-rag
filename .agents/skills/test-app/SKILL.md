@@ -12,7 +12,7 @@ All commands run from the repository root.
 scripts/test.sh            # install deps (if needed) + lint + unit tests + browser E2E tests
 scripts/test.sh --fix      # auto-fix lint/format first
 scripts/test.sh --no-e2e   # skip browser tests
-scripts/test.sh --smoke    # also live CLI + API checks against Grok (needs XAI_API_KEY)
+scripts/test.sh --smoke    # also live CLI + API checks against Hugging Face (needs HF_TOKEN)
 ```
 It exits non-zero on the first failure. The manual steps below are what it runs.
 
@@ -22,9 +22,9 @@ python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python -m playwright install chromium   # browser for E2E tests (once)
-cp .env.example .env                    # then set XAI_API_KEY (Grok)
+cp .env.example .env                    # then set HF_TOKEN (free, huggingface.co/settings/tokens)
 ```
-The first ingest downloads the local embedding model (~130 MB, cached afterwards).
+No models are downloaded: chat and embeddings run on Hugging Face.
 
 ## 2. Lint (must pass)
 ```bash
@@ -50,7 +50,7 @@ PDF/DOCX/TXT, retrieval answer with citations and sources, greeting without sear
 multi-turn chat, unsupported file error, LLM failure shown to the user. The LLM is a
 `ScriptedLLM` (tests/e2e/conftest.py), so results are deterministic.
 
-## 5. Live smoke test (requires `XAI_API_KEY`)
+## 5. Live smoke test (requires `HF_TOKEN`)
 ```bash
 export RAG_INDEX_DIR=/tmp/rag-smoke-index PYTHONPATH=src
 python -m agentic_rag reset
@@ -70,7 +70,8 @@ API docs: http://localhost:8000/docs
 Steps 1–4 are mandatory and sufficient for CI. State in the PR that live smoke tests were skipped.
 
 ## Troubleshooting
-- `XAI_API_KEY is not set` / `Incorrect API key provided`: set a valid key from console.x.ai (starts with `xai-`).
-- `Model not found`: set `RAG_CHAT_MODEL` to a model your xAI account has (see console.x.ai).
+- `HF_TOKEN is not set` / `rejected HF_TOKEN`: create a fine-grained token with "Make calls to Inference Providers".
+- `credits are used up`: the free monthly HF credit is exhausted; it resets monthly.
+- Model errors (not found / no tool support): set `RAG_CHAT_MODEL` to another open model listed at https://huggingface.co/models?inference_provider=all&other=conversational
 - `Embedding dimension ... != index dimension`: embedding model changed; `python -m agentic_rag reset` and re-ingest.
 - `Executable doesn't exist ... chromium`: run `python -m playwright install chromium`.

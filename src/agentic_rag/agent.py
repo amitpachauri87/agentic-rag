@@ -85,7 +85,7 @@ class RetrievalAgent:
         top_k: int = 4,
         max_steps: int = 4,
     ):
-        self.client = client  # any OpenAI-compatible chat client (xAI Grok, OpenAI, ...)
+        self.client = client  # OpenAI-compatible chat client (Hugging Face router)
         self.store = store
         self.model = model
         self.top_k = top_k

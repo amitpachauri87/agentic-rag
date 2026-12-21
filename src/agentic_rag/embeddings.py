@@ -1,4 +1,4 @@
-"""Embedding backends. Local (fastembed) by default; OpenAI optional.
+"""Embeddings from an open-source model hosted on Hugging Face Inference (no local model).
 
 Tests inject a fake with the same `embed(list[str]) -> np.ndarray` interface.
 """
@@ -14,48 +14,36 @@ class Embedder(Protocol):
     def embed(self, texts: list[str]) -> np.ndarray: ...
 
 
-class LocalEmbedder:
-    """CPU embeddings via fastembed (ONNX). Model is downloaded once, then cached."""
-
-    def __init__(self, model: str):
+class HFEmbedder:
+    def __init__(self, model: str, token: str, client=None, batch_size: int = 32):
         self.model = model
-        self._impl = None
-
-    def embed(self, texts: list[str]) -> np.ndarray:
-        if self._impl is None:
-            from fastembed import TextEmbedding
-
-            self._impl = TextEmbedding(self.model)
-        return np.asarray(list(self._impl.embed(texts)), dtype="float32")
-
-
-class OpenAIEmbedder:
-    def __init__(self, model: str, client=None, batch_size: int = 100):
-        self._client = client
-        self.model = model
+        self.token = token
         self.batch_size = batch_size
+        self._client = client
 
     @property
     def client(self):
-        # Created lazily so commands that never embed (stats, reset) work without a key.
+        # Created lazily so commands that never embed (stats, reset) work without a token.
         if self._client is None:
-            from openai import OpenAI
+            from huggingface_hub import InferenceClient
 
-            self._client = OpenAI()  # reads OPENAI_API_KEY from the environment
+            if not self.token:
+                from .app import MissingToken
+
+                raise MissingToken()
+            self._client = InferenceClient(provider="hf-inference", token=self.token)
         return self._client
 
     def embed(self, texts: list[str]) -> np.ndarray:
-        vectors: list[list[float]] = []
+        out = []
         for i in range(0, len(texts), self.batch_size):
             batch = texts[i : i + self.batch_size]
-            resp = self.client.embeddings.create(model=self.model, input=batch)
-            vectors.extend(d.embedding for d in sorted(resp.data, key=lambda d: d.index))
-        return np.asarray(vectors, dtype="float32")
-
-
-def make_embedder(provider: str, model: str) -> Embedder:
-    if provider == "local":
-        return LocalEmbedder(model)
-    if provider == "openai":
-        return OpenAIEmbedder(model)
-    raise ValueError(f"Unknown embedding provider: {provider}")
+            vecs = np.asarray(
+                self.client.feature_extraction(batch, model=self.model), dtype="float32"
+            )
+            if vecs.ndim == 3:  # token-level output: mean-pool to one vector per text
+                vecs = vecs.mean(axis=1)
+            if vecs.ndim == 1:
+                vecs = vecs[None, :]
+            out.append(vecs)
+        return np.vstack(out) if out else np.zeros((0, 0), dtype="float32")

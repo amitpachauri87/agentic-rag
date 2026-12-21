@@ -11,7 +11,7 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from .app import MissingAPIKey, build_agent, build_store
+from .app import MissingToken, build_agent, build_store
 from .config import get_settings
 from .ingest import ingest_paths
 from .loaders import SUPPORTED_EXTENSIONS
@@ -19,22 +19,38 @@ from .loaders import SUPPORTED_EXTENSIONS
 STATIC_DIR = Path(__file__).parent / "static"
 
 
-def _llm_error_message(exc: Exception) -> str:
-    """Turn an upstream LLM error into a short, readable message (never includes the key)."""
+def _llm_error_message(exc: Exception, base_url: str = "", model: str = "") -> str:
+    """Turn a hosted-model error into a short, readable message (never includes the token)."""
+    if isinstance(exc, MissingToken):
+        return str(exc)
+    name = type(exc).__name__
+    if name == "APITimeoutError":
+        return "The model took too long to answer. Try again or pick another RAG_CHAT_MODEL."
+    if name == "APIConnectionError":
+        return f"Cannot reach {base_url}. Check your internet connection."
+    status = getattr(exc, "status_code", None) or getattr(
+        getattr(exc, "response", None), "status_code", None
+    )
+    if status == 401:
+        return "Hugging Face rejected HF_TOKEN. Check the token in .env."
+    if status == 402:
+        return (
+            "Your free Hugging Face Inference credits are used up for this month. "
+            "They reset monthly; see https://huggingface.co/settings/billing."
+        )
     body = getattr(exc, "body", None)
     if isinstance(body, str | bytes):
         try:
             body = json.loads(body)
         except ValueError:
             body = {"message": body.decode() if isinstance(body, bytes) else body}
-    if isinstance(body, list) and body:  # Gemini wraps errors in a list
+    if isinstance(body, list) and body:  # some providers wrap errors in a list
         body = body[0]
     detail = None
     if isinstance(body, dict):
         err = body.get("error")
         detail = err.get("message") if isinstance(err, dict) else err
         detail = detail or body.get("message")
-    status = getattr(exc, "status_code", None)
     msg = str(detail or exc)
     return f"LLM request failed ({status}): {msg}" if status else f"LLM request failed: {msg}"
 
@@ -71,9 +87,8 @@ def create_app(store=None, agent=None) -> FastAPI:
     @api.get("/config")
     def config():
         return {
-            "llm_provider": settings.llm_provider,
+            "host": "Hugging Face",
             "chat_model": settings.chat_model,
-            "embedding_provider": settings.embedding_provider,
             "embedding_model": settings.embedding_model,
         }
 
@@ -96,7 +111,10 @@ def create_app(store=None, agent=None) -> FastAPI:
             with dest.open("wb") as out:
                 shutil.copyfileobj(f.file, out)
             saved.append(dest)
-        report = ingest_paths(get_store(), saved, settings.chunk_size, settings.chunk_overlap)
+        try:
+            report = ingest_paths(get_store(), saved, settings.chunk_size, settings.chunk_overlap)
+        except Exception as exc:  # embedding service errors
+            raise HTTPException(502, _llm_error_message(exc, "Hugging Face")) from exc
         return {
             "files": [Path(p).name for p in report.files],
             "skipped": {Path(k).name: v for k, v in report.skipped.items()},
@@ -110,10 +128,9 @@ def create_app(store=None, agent=None) -> FastAPI:
             raise HTTPException(400, "question must not be empty")
         try:
             result = get_agent().ask(req.question, history=req.history)
-        except MissingAPIKey as exc:
-            raise HTTPException(503, str(exc)) from exc
-        except Exception as exc:  # upstream LLM errors (auth, rate limit, network)
-            raise HTTPException(502, _llm_error_message(exc)) from exc
+        except Exception as exc:  # hosted model errors (token, credits, network, model)
+            msg = _llm_error_message(exc, settings.llm_base_url, settings.chat_model)
+            raise HTTPException(502, msg) from exc
         body = asdict(result)
         for s in body["sources"]:
             s["source"] = Path(s["source"]).name

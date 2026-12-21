@@ -50,8 +50,24 @@ def test_llm_error_message_uses_provider_detail():
     )
     assert _llm_error_message(RuntimeError("boom")) == "LLM request failed: boom"
 
-    FakeAPIError.body = '[{"error": {"code": 403, "message": "Billing required."}}]'  # Gemini
+    FakeAPIError.body = '[{"error": {"code": 403, "message": "Billing required."}}]'  # list-wrapped
     assert _llm_error_message(FakeAPIError()) == "LLM request failed (400): Billing required."
 
     FakeAPIError.body = '{"code": "invalid-argument", "error": "Bad key."}'  # SDK 3: JSON string
     assert _llm_error_message(FakeAPIError()) == "LLM request failed (400): Bad key."
+
+
+def test_error_messages_for_hosted_service():
+    from types import SimpleNamespace
+
+    from agentic_rag.api import _llm_error_message
+    from agentic_rag.app import MissingToken
+
+    assert "HF_TOKEN" in _llm_error_message(MissingToken())
+
+    class Status(Exception):
+        def __init__(self, code):
+            self.response = SimpleNamespace(status_code=code)  # huggingface_hub style
+
+    assert "rejected HF_TOKEN" in _llm_error_message(Status(401))
+    assert "credits are used up" in _llm_error_message(Status(402))

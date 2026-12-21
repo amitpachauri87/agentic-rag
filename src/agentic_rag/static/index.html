@@ -96,7 +96,7 @@ async function api(path, opts) {
 async function loadConfig() {
   try {
     const c = await api("/config");
-    $("config").textContent = `LLM: ${c.llm_provider} · ${c.chat_model}  |  Embeddings: ${c.embedding_provider}`;
+    $("config").textContent = `${c.host} · LLM: ${c.chat_model} · Embeddings: ${c.embedding_model}`;
   } catch { $("config").textContent = ""; }
 }
 
@@ -125,10 +125,10 @@ async function upload(files) {
   try {
     const r = await api("/ingest", { method: "POST", body: fd });
     const skipped = Object.keys(r.skipped);
+    await loadStats();  // refresh the list first so "Added" means everything is up to date
     status.className = "status ok";
     status.textContent = `Added ${r.files.length} file(s), ${r.chunks} chunks.` +
       (skipped.length ? ` Skipped: ${skipped.join(", ")}` : "");
-    await loadStats();
   } catch (e) {
     status.className = "status err"; status.textContent = e.message;
   }
