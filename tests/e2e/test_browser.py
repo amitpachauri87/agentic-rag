@@ -115,3 +115,23 @@ def test_answer_renders_bold_but_never_html(page: Page, make_server):
     expect(answer.locator("strong")).to_have_text("PDF")
     expect(answer.locator("img")).to_have_count(0)
     expect(answer).to_contain_text("<img src=x")
+
+
+def test_suggestion_asks_and_new_chat_resets(page: Page, live_url):
+    page.goto(live_url)
+    expect(page.get_by_test_id("welcome")).to_be_visible()
+    page.get_by_test_id("suggestions").get_by_role("button").first.click()
+    expect(page.get_by_test_id("answer")).to_have_count(1, timeout=15_000)
+    expect(page.get_by_test_id("welcome")).to_have_count(0)
+
+    page.get_by_test_id("new-chat").click()
+    expect(page.get_by_test_id("answer")).to_have_count(0)
+    expect(page.get_by_test_id("welcome")).to_be_visible()
+
+
+def test_citations_are_highlighted(page: Page, live_url, sample_dir):
+    page.goto(live_url)
+    upload(page, sample_dir / "policy.pdf")
+    ask(page, "How many vacation days do employees receive?")
+    answer = page.get_by_test_id("answer").last
+    expect(answer.locator(".cite").first).to_have_text("[1]", timeout=15_000)
