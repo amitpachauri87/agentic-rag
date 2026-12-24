@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Agentic RAG</title>
+<style>
+  :root {
+    --bg: #f4f6fb; --surface: #ffffff; --border: #e4e7ef; --text: #1a2033; --muted: #6b7389; --faint: #9aa1b5;
+    --side-bg: #12152b; --side-bg-2: #1b1f3d; --side-text: #e7e9f5; --side-muted: #8f95b8;
+    --accent: #5b5bf0; --accent-2: #8b5cf6; --accent-soft: #eeeefe; --accent-ink: #3f3fc9;
+    --ok: #0b7a59; --ok-soft: #e6f7f1; --danger: #b4283a; --danger-soft: #fdeef0;
+    --radius: 14px; --radius-sm: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 15px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+         background: var(--bg); color: var(--text); display: flex; -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .brand-panel { flex: 1 1 46%; max-width: 620px; position: relative; overflow: hidden; color: var(--side-text);
+                 background: radial-gradient(900px 500px at 0% 0%, rgba(139, 92, 246, .35), transparent 60%),
+                             radial-gradient(700px 500px at 100% 100%, rgba(91, 91, 240, .35), transparent 60%),
+                             linear-gradient(180deg, var(--side-bg-2), var(--side-bg));
+                 padding: 48px 56px; display: flex; flex-direction: column; justify-content: space-between; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+          background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 8px 22px rgba(91, 91, 240, .45); }
+  .logo svg { width: 22px; height: 22px; }
+  .brand b { font-size: 17px; font-weight: 650; }
+  .pitch h1 { font-size: 34px; line-height: 1.2; letter-spacing: -.02em; margin: 0 0 14px; font-weight: 700; }
+  .pitch h1 span { background: linear-gradient(90deg, #a5a5ff, #c4a8ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .pitch p { color: var(--side-muted); margin: 0 0 30px; max-width: 440px; }
+  .features { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+  .features li { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; }
+  .features .ic { width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0; display: grid; place-items: center;
+                  background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .1); color: #c7c9ff; }
+  .features .ic svg { width: 16px; height: 16px; }
+  .features small { display: block; color: var(--side-muted); font-size: 12.5px; }
+  .foot { font-size: 12px; color: var(--side-muted); }
+
+  .form-side { flex: 1 1 54%; display: grid; place-items: center; padding: 32px 20px; }
+  .card { width: 100%; max-width: 420px; background: var(--surface); border: 1px solid var(--border); border-radius: 20px;
+          padding: 32px; box-shadow: 0 1px 2px rgba(20, 24, 50, .05), 0 18px 50px rgba(20, 24, 50, .08); }
+  .card h2 { margin: 0 0 4px; font-size: 22px; letter-spacing: -.01em; }
+  .card .sub { margin: 0 0 22px; color: var(--muted); font-size: 14px; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; background: #f0f2f8; border-radius: 12px; padding: 4px; margin-bottom: 22px; }
+  .tabs button { border: 0; background: transparent; padding: 9px 0; border-radius: 9px; font: inherit; font-size: 14px;
+                 font-weight: 600; color: var(--muted); cursor: pointer; transition: .15s; }
+  .tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(20, 24, 50, .12); }
+
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  .field { margin-bottom: 16px; }
+  .input { position: relative; }
+  input { width: 100%; height: 46px; padding: 0 14px; font: inherit; color: var(--text); background: #fbfcfe;
+          border: 1px solid var(--border); border-radius: var(--radius-sm); transition: .15s; }
+  input::placeholder { color: var(--faint); }
+  input:focus { outline: 0; border-color: #b9b9f7; background: #fff; box-shadow: 0 0 0 4px rgba(91, 91, 240, .12); }
+  .input input { padding-right: 64px; }
+  .toggle { position: absolute; right: 6px; top: 6px; height: 34px; padding: 0 10px; border: 0; background: transparent;
+            color: var(--accent-ink); font: inherit; font-size: 12.5px; font-weight: 600; border-radius: 8px; cursor: pointer; }
+  .toggle:hover { background: var(--accent-soft); }
+  .help { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .register-only { display: none; }
+  .card.register .register-only { display: block; }
+
+  .msg { font-size: 13.5px; padding: 10px 12px; border-radius: var(--radius-sm); margin-bottom: 16px; line-height: 1.45; }
+  .msg:empty { display: none; }
+  .msg.err { background: var(--danger-soft); color: var(--danger); border: 1px solid #f6c7cd; }
+  .msg.ok { background: var(--ok-soft); color: var(--ok); border: 1px solid #c9eedf; }
+
+  .submit { width: 100%; height: 48px; border: 0; border-radius: 12px; font: inherit; font-weight: 650; color: #fff; cursor: pointer;
+            background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 6px 18px rgba(91, 91, 240, .32); transition: .15s;
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  .submit:hover:not(:disabled) { filter: brightness(1.07); transform: translateY(-1px); }
+  .submit:disabled { opacity: .6; cursor: default; }
+  .spin { width: 16px; height: 16px; border: 2px solid rgba(255, 255, 255, .4); border-top-color: #fff; border-radius: 50%;
+          animation: spin .7s linear infinite; display: none; }
+  .submit:disabled .spin { display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .switch { text-align: center; margin: 18px 0 0; font-size: 13.5px; color: var(--muted); }
+  .switch a { color: var(--accent-ink); font-weight: 600; text-decoration: none; cursor: pointer; }
+  .switch a:hover { text-decoration: underline; }
+  .secure { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 18px; font-size: 12px; color: var(--faint); }
+  .secure svg { width: 13px; height: 13px; }
+
+  @media (max-width: 900px) {
+    body { flex-direction: column; }
+    .brand-panel { max-width: none; padding: 28px 24px; flex: none; }
+    .pitch h1 { font-size: 24px; } .pitch p, .features, .foot { display: none; }
+    .pitch { margin-top: 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<section class="brand-panel">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/></svg>
+    </div>
+    <b>Agentic RAG</b>
+  </div>
+  <div class="pitch">
+    <h1>Answers from <span>your documents</span>, with sources.</h1>
+    <p>Upload PDFs, Word files and notes to your private knowledge base, then ask questions in plain language.</p>
+    <ul class="features">
+      <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></span>
+        <div>Private to you<small>Only you can see and search the documents you upload.</small></div></li>
+      <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg></span>
+        <div>Searches only when needed<small>The agent decides when to look things up and what to search for.</small></div></li>
+      <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg></span>
+        <div>Every fact cited<small>Answers point to the exact file and page they came from.</small></div></li>
+    </ul>
+  </div>
+  <div class="foot">Free and open source · Accounts by Supabase</div>
+</section>
+
+<section class="form-side">
+  <div class="card" id="card">
+    <h2 id="title">Welcome back</h2>
+    <p class="sub" id="subtitle">Log in to your knowledge base.</p>
+
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tab-login" data-testid="tab-login" aria-selected="true">Log in</button>
+      <button type="button" role="tab" id="tab-register" data-testid="tab-register" aria-selected="false">Create account</button>
+    </div>
+
+    <div class="msg" id="message" data-testid="auth-message" role="alert"></div>
+
+    <form id="auth-form" novalidate>
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" data-testid="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <div class="input">
+          <input id="password" data-testid="password" type="password" autocomplete="current-password" placeholder="Your password" required>
+          <button type="button" class="toggle" data-target="password" aria-label="Show password">Show</button>
+        </div>
+        <div class="help register-only">At least 8 characters.</div>
+      </div>
+      <div class="field register-only">
+        <label for="confirm">Confirm password</label>
+        <div class="input">
+          <input id="confirm" data-testid="confirm" type="password" autocomplete="new-password" placeholder="Repeat your password">
+          <button type="button" class="toggle" data-target="confirm" aria-label="Show password">Show</button>
+        </div>
+      </div>
+      <button type="submit" class="submit" id="submit" data-testid="auth-submit"><span class="spin" aria-hidden="true"></span><span id="submit-label">Log in</span></button>
+    </form>
+
+    <p class="switch" id="switch"></p>
+    <div class="secure">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+      Passwords are handled by Supabase and never stored by this app.
+    </div>
+  </div>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let mode = "login";
+
+function setMode(m) {
+  mode = m;
+  const reg = m === "register";
+  $("card").classList.toggle("register", reg);
+  $("tab-login").setAttribute("aria-selected", String(!reg));
+  $("tab-register").setAttribute("aria-selected", String(reg));
+  $("title").textContent = reg ? "Create your account" : "Welcome back";
+  $("subtitle").textContent = reg ? "Start your private knowledge base in seconds." : "Log in to your knowledge base.";
+  $("submit-label").textContent = reg ? "Create account" : "Log in";
+  $("password").autocomplete = reg ? "new-password" : "current-password";
+  $("password").placeholder = reg ? "Choose a password" : "Your password";
+  $("switch").innerHTML = reg
+    ? 'Already have an account? <a id="switch-link">Log in</a>'
+    : 'New here? <a id="switch-link">Create an account</a>';
+  $("switch-link").addEventListener("click", () => setMode(reg ? "login" : "register"));
+  show("", "");
+}
+
+function show(text, kind) {
+  const m = $("message");
+  m.textContent = text;
+  m.className = "msg" + (kind ? " " + kind : "");
+}
+
+async function submit(e) {
+  e.preventDefault();
+  const email = $("email").value.trim();
+  const password = $("password").value;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return show("Enter a valid email address.", "err");
+  if (!password) return show("Enter your password.", "err");
+  if (mode === "register") {
+    if (password.length < 8) return show("Password must be at least 8 characters.", "err");
+    if (password !== $("confirm").value) return show("Passwords do not match.", "err");
+  }
+  $("submit").disabled = true;
+  show("", "");
+  try {
+    const res = await fetch(mode === "register" ? "/auth/register" : "/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
+    if (body.confirm_email) {
+      setMode("login");
+      $("email").value = email;
+      show(body.message, "ok");
+      return;
+    }
+    window.location.replace("/");
+  } catch (err) {
+    show(err.message, "err");
+  } finally {
+    $("submit").disabled = false;
+  }
+}
+
+for (const t of document.querySelectorAll(".toggle")) {
+  t.addEventListener("click", () => {
+    const input = $(t.dataset.target);
+    const showing = input.type === "text";
+    input.type = showing ? "password" : "text";
+    t.textContent = showing ? "Show" : "Hide";
+    t.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+  });
+}
+$("tab-login").addEventListener("click", () => setMode("login"));
+$("tab-register").addEventListener("click", () => setMode("register"));
+$("auth-form").addEventListener("submit", submit);
+setMode(new URLSearchParams(location.search).get("mode") === "register" ? "register" : "login");
+$("email").focus();
+</script>
+</body>
+</html>
