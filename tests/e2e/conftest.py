@@ -3,7 +3,8 @@
 The LLM is replaced by `ScriptedLLM`, which behaves like a tool-calling model:
 greetings are answered directly, anything else triggers `search_documents` and the answer
 quotes the top passage with a [1] citation.
-Everything else (HTTP, FastAPI, ingestion, BM25 index, agent loop, browser UI) is real.
+Supabase Auth is replaced by the in-memory `FakeAuth`.
+Everything else (HTTP, cookies, FastAPI, ingestion, BM25 index, agent loop, browser UI) is real.
 """
 
 from __future__ import annotations
@@ -16,10 +17,8 @@ import time
 import pytest
 import uvicorn
 
-from agentic_rag.agent import RetrievalAgent
 from agentic_rag.api import create_app
-from agentic_rag.retriever import BM25Store
-from tests.conftest import chat_response, tool_call
+from tests.conftest import FakeAuth, chat_response, tool_call
 
 GREETING = re.compile(r"^\s*(hi|hello|hey)\b", re.I)
 
@@ -78,10 +77,13 @@ def make_server(tmp_path, monkeypatch):
     monkeypatch.setenv("RAG_UPLOAD_DIR", str(tmp_path / "uploads"))
     started = []
 
-    def factory(llm=None):
-        store = BM25Store(tmp_path / "index")
-        agent = RetrievalAgent(store, model="scripted", client=llm or ScriptedLLM())
-        server, thread, url = _serve(create_app(store=store, agent=agent))
+    monkeypatch.setenv("RAG_INDEX_DIR", str(tmp_path / "index"))
+    monkeypatch.setenv("RAG_CHAT_MODEL", "scripted")
+    monkeypatch.setenv("RAG_FALLBACK_MODELS", "")
+
+    def factory(llm=None, auth=None):
+        app = create_app(auth=auth or FakeAuth(), llm=llm or ScriptedLLM())
+        server, thread, url = _serve(app)
         started.append((server, thread))
         return url
 

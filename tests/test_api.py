@@ -1,28 +1,25 @@
-from fastapi.testclient import TestClient
-
-from agentic_rag.agent import RetrievalAgent
-from agentic_rag.api import create_app
-from tests.conftest import FakeChatClient, chat_response, tool_call
+from tests.conftest import FakeChatClient, chat_response, register, tool_call
 
 
-def test_api_end_to_end(store, sample_dir, tmp_path, monkeypatch):
-    monkeypatch.setenv("RAG_UPLOAD_DIR", str(tmp_path / "uploads"))
-    client = FakeChatClient(
+def test_api_end_to_end(make_api, sample_dir, tmp_path):
+    llm = FakeChatClient(
         [
             chat_response(tool_calls=[tool_call("Project Falcon budget")]),
             chat_response("Project Falcon's budget was 2 million dollars [1]."),
         ]
     )
-    agent = RetrievalAgent(store, model="m", client=client)
-    api = TestClient(create_app(store=store, agent=agent))
-
+    api, _ = make_api(llm=llm)
     assert api.get("/health").json() == {"status": "ok"}
+    uid = register(api).json()["user"]["id"]
 
     with (sample_dir / "falcon.docx").open("rb") as f:
         r = api.post("/ingest", files=[("files", ("falcon.docx", f))])
     assert r.status_code == 200, r.text
     assert r.json()["files"] == ["falcon.docx"]
     assert api.get("/stats").json()["chunks"] >= 1
+    # Saved in the user's own folders
+    assert (tmp_path / "uploads" / uid / "falcon.docx").exists()
+    assert (tmp_path / "index" / "users" / uid / "docs.jsonl").exists()
 
     r = api.post("/ask", json={"question": "What was Falcon's budget?"})
     body = r.json()
@@ -31,8 +28,9 @@ def test_api_end_to_end(store, sample_dir, tmp_path, monkeypatch):
     assert body["sources"][0]["source"].endswith("falcon.docx")
 
 
-def test_api_rejects_bad_input(store):
-    api = TestClient(create_app(store=store, agent=RetrievalAgent(store, "m", FakeChatClient([]))))
+def test_api_rejects_bad_input(make_api):
+    api, _ = make_api()
+    register(api)
     assert api.post("/ask", json={"question": "  "}).status_code == 400
     r = api.post("/ingest", files=[("files", ("x.exe", b"bin"))])
     assert r.status_code == 400

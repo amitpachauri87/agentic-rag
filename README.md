@@ -7,6 +7,7 @@ one free `OPENROUTER_API_KEY` is all you need.
 
 - **Ingestion**: PDF, DOCX and text/Markdown → chunks with overlap → BM25 keyword index (a JSON file in `data/index`).
 - **Retrieval agent**: a tool-calling agent on `z-ai/glm-5.3:free` (MIT open weights; falls back to other free open-weight models when busy) that *decides* whether retrieval is needed, chooses its own search keywords, can search again with synonyms, and answers with `[n]` citations — or says it doesn't know.
+- **Accounts**: login and registration pages backed by **Supabase Auth** (free tier). Each user has a private knowledge base; nobody else can see or search their documents.
 - **Interfaces**: browser UI, CLI (`ingest`, `ask`, `chat`, `stats`, `reset`) and a FastAPI service.
 
 | Part | Component | Licence | Runs on |
@@ -15,12 +16,28 @@ one free `OPENROUTER_API_KEY` is all you need.
 | Fallback models | `nvidia/nemotron-3.5-lightning:free`, `google/gemma-4-31b-it:free` | open weights | OpenRouter (free) |
 | Retrieval | BM25 keyword search (pure Python) | MIT (this repo) | inside the app |
 | API / UI | FastAPI, plain HTML/JS | MIT | inside the app |
+| Accounts | Supabase Auth | Apache-2.0 | Supabase (free tier) |
 
 ## Quick start
 ```bash
-cp .env.example .env            # set OPENROUTER_API_KEY (free: https://openrouter.ai/keys)
+cp .env.example .env            # set OPENROUTER_API_KEY, SUPABASE_URL, SUPABASE_ANON_KEY
 scripts/run.sh start            # creates .venv on first run, then open http://localhost:8000
 ```
+
+### Setting up login (Supabase, free)
+1. Create a free project at https://supabase.com.
+2. In **Project Settings → API**, copy the **Project URL** into `SUPABASE_URL` and the **anon** (or
+   **publishable**) key into `SUPABASE_ANON_KEY`. Never use the `service_role` / secret key.
+3. In **Authentication → Sign In / Providers → Email**, decide on **Confirm email**:
+   - on (default): new users must click the link Supabase emails them before logging in. The
+     built-in email service only sends a few emails per hour; add your own SMTP for real use.
+   - off: users are logged in straight after registering.
+4. `scripts/run.sh restart`, open http://localhost:8000 and create an account.
+
+How it works: the app calls Supabase Auth's REST API; passwords never touch this app's storage.
+After login the session tokens are kept in HttpOnly, SameSite=Lax cookies (unreadable by page
+scripts) and refreshed automatically. Each user's documents live in `data/index/users/<id>/`
+and `data/uploads/<id>/`. The CLI is a local admin tool and uses the shared `data/index/`.
 
 Server commands:
 ```bash
@@ -52,7 +69,7 @@ user question ──► open LLM on OpenRouter (with search_documents tool)
 ```
 
 ## Configuration
-See `.env.example`. `OPENROUTER_API_KEY` is required. Optional: `RAG_CHAT_MODEL` (default `z-ai/glm-5.3:free`),
+See `.env.example`. `OPENROUTER_API_KEY`, `SUPABASE_URL` and `SUPABASE_ANON_KEY` are required for the web app. Optional: `RAG_CHAT_MODEL` (default `z-ai/glm-5.3:free`),
 `RAG_FALLBACK_MODELS` (comma-separated, tried in order when the primary is busy),
 `RAG_INDEX_DIR`, `RAG_UPLOAD_DIR`, `RAG_CHUNK_SIZE`, `RAG_CHUNK_OVERLAP`, `RAG_TOP_K`, `RAG_MAX_AGENT_STEPS`.
 OpenRouter's free models have per-minute and daily request limits and are sometimes busy; the

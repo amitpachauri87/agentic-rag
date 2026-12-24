@@ -88,3 +88,92 @@ def _write_pdf(path, text: str) -> None:
         xref,
     )
     path.write_bytes(bytes(out))
+
+
+class FakeAuth:
+    """In-memory stand-in for SupabaseAuth (same methods, same errors)."""
+
+    def __init__(self, confirm_email: bool = False):
+        import itertools
+
+        self.confirm_email = confirm_email
+        self.users: dict[str, tuple[str, str]] = {}  # email -> (password, id)
+        self.tokens: dict[str, object] = {}  # access token -> User
+        self.refresh_tokens: dict[str, object] = {}
+        self._ids = itertools.count(1)
+
+    def _session(self, user):
+        import secrets
+
+        from agentic_rag.auth import Session
+
+        at, rt = secrets.token_hex(8), secrets.token_hex(8)
+        self.tokens[at] = user
+        self.refresh_tokens[rt] = user
+        return Session(access_token=at, refresh_token=rt, expires_in=3600, user=user)
+
+    def sign_up(self, email, password):
+        from agentic_rag.auth import AuthError, User, validate_credentials
+
+        email, password = validate_credentials(email, password)
+        if email in self.users:
+            raise AuthError("User already registered")
+        uid = f"00000000-0000-0000-0000-{next(self._ids):012d}"
+        self.users[email] = (password, uid)
+        return None if self.confirm_email else self._session(User(uid, email))
+
+    def sign_in(self, email, password):
+        from agentic_rag.auth import AuthError, User
+
+        email = (email or "").strip().lower()
+        if self.users.get(email, (None,))[0] != password:
+            raise AuthError("Invalid login credentials")
+        return self._session(User(self.users[email][1], email))
+
+    def get_user(self, token):
+        from agentic_rag.auth import AuthError
+
+        if token not in self.tokens:
+            raise AuthError("Please log in.", 401)
+        return self.tokens[token]
+
+    def refresh(self, refresh_token):
+        from agentic_rag.auth import AuthError
+
+        user = self.refresh_tokens.pop(refresh_token, None)
+        if user is None:
+            raise AuthError("Your session has expired. Please log in again.", 401)
+        return self._session(user)
+
+    def sign_out(self, token):
+        self.tokens.pop(token, None)
+
+    def expire(self, token):
+        """Test helper: make an access token invalid, as if it had expired."""
+        self.tokens.pop(token, None)
+
+
+PASSWORD = "correct-horse-1"
+
+
+@pytest.fixture
+def make_api(tmp_path, monkeypatch):
+    """TestClient factory with FakeAuth and isolated index/upload folders."""
+    from fastapi.testclient import TestClient
+
+    from agentic_rag.api import create_app
+
+    monkeypatch.setenv("RAG_UPLOAD_DIR", str(tmp_path / "uploads"))
+    monkeypatch.setenv("RAG_INDEX_DIR", str(tmp_path / "index"))
+
+    def factory(llm=None, auth=None):
+        auth = auth or FakeAuth()
+        return TestClient(create_app(auth=auth, llm=llm or FakeChatClient([]))), auth
+
+    return factory
+
+
+def register(api, email="ana@example.com", password=PASSWORD):
+    r = api.post("/auth/register", json={"email": email, "password": password})
+    assert r.status_code == 200, r.text
+    return r

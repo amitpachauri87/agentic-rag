@@ -106,13 +106,26 @@ if [[ $SMOKE -eq 1 ]]; then
   done
   curl -sf "localhost:$PORT/health" || fail "API did not start (see /tmp/rag-api-smoke.log)"
   echo
-  curl -sf -F "files=@data/sample/agentic_rag_overview.md" "localhost:$PORT/ingest" \
-    || fail "/ingest failed"
-  echo
-  RESP="$(curl -sf -H 'Content-Type: application/json' \
-    -d '{"question":"According to my documents, what does this demo use for retrieval and for generation?"}' "localhost:$PORT/ask")" || fail "/ask failed"
-  echo "$RESP"
-  grep -q '"used_retrieval":true' <<<"$RESP" || fail "Expected /ask to use retrieval"
+  # Documents need a login: without one the API must refuse.
+  CODE="$(curl -s -o /dev/null -w '%{http_code}' "localhost:$PORT/stats")"
+  [[ "$CODE" == "401" ]] || fail "Expected /stats to need a login (got HTTP $CODE)"
+  if [[ -z "${RAG_SMOKE_EMAIL:-}" || -z "${RAG_SMOKE_PASSWORD:-}" ]]; then
+    printf '  login required: OK. Set RAG_SMOKE_EMAIL and RAG_SMOKE_PASSWORD (an existing\n'
+    printf '  Supabase test account) to also test upload and questions.\n'
+  else
+    JAR="$(mktemp)"
+    LOGIN="$(python -c 'import json,os; print(json.dumps({"email": os.environ["RAG_SMOKE_EMAIL"], "password": os.environ["RAG_SMOKE_PASSWORD"]}))')"
+    curl -sf -c "$JAR" -H 'Content-Type: application/json' -d "$LOGIN" "localhost:$PORT/auth/login" >/dev/null \
+      || fail "/auth/login failed for RAG_SMOKE_EMAIL (see /tmp/rag-api-smoke.log)"
+    curl -sf -b "$JAR" -F "files=@data/sample/agentic_rag_overview.md" "localhost:$PORT/ingest" \
+      || fail "/ingest failed"
+    echo
+    RESP="$(curl -sf -b "$JAR" -H 'Content-Type: application/json' \
+      -d '{"question":"According to my documents, what does this demo use for retrieval and for generation?"}' "localhost:$PORT/ask")" || fail "/ask failed"
+    rm -f "$JAR"
+    echo "$RESP"
+    grep -q '"used_retrieval":true' <<<"$RESP" || fail "Expected /ask to use retrieval"
+  fi
   ok "API smoke test passed"
 fi
 

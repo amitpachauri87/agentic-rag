@@ -1,8 +1,12 @@
-"""Wiring: build the store, OpenRouter client and agent from Settings."""
+"""Wiring: build stores, the OpenRouter client, agents and auth from Settings."""
 
 from __future__ import annotations
 
+import threading
+from pathlib import Path
+
 from .agent import RetrievalAgent
+from .auth import SAFE_ID, AuthError, SupabaseAuth
 from .config import Settings, get_settings
 from .retriever import BM25Store
 
@@ -48,3 +52,47 @@ def build_agent(store: BM25Store, settings: Settings | None = None, client=None)
         # OpenRouter tries these in order when the primary model is busy or rate-limited.
         extra_body={"models": list(settings.fallback_models)} if settings.fallback_models else None,
     )
+
+
+def build_auth(settings: Settings | None = None) -> SupabaseAuth:
+    settings = settings or get_settings()
+    return SupabaseAuth(settings.supabase_url, settings.supabase_key)
+
+
+class Workspaces:
+    """One private knowledge base per user: data/index/users/<id>/ and data/uploads/<id>/.
+
+    Stores and agents are created on first use and kept in memory. `llm` is injectable for
+    tests; otherwise one OpenRouter client is built (lazily) and shared by all users.
+    """
+
+    def __init__(self, settings: Settings, llm=None):
+        self.settings = settings
+        self._llm = llm
+        self._stores: dict[str, BM25Store] = {}
+        self._agents: dict[str, RetrievalAgent] = {}
+        self._lock = threading.Lock()
+
+    def _check(self, user_id: str) -> str:
+        if not SAFE_ID.match(user_id or ""):
+            raise AuthError("Invalid user id.", 400)
+        return user_id
+
+    def upload_dir(self, user_id: str) -> Path:
+        return self.settings.upload_dir / self._check(user_id)
+
+    def store(self, user_id: str) -> BM25Store:
+        uid = self._check(user_id)
+        with self._lock:
+            if uid not in self._stores:
+                self._stores[uid] = BM25Store(self.settings.index_dir / "users" / uid)
+            return self._stores[uid]
+
+    def agent(self, user_id: str) -> RetrievalAgent:
+        store = self.store(user_id)
+        with self._lock:
+            if self._llm is None:
+                self._llm = build_llm_client(self.settings)  # raises MissingKey if unset
+            if user_id not in self._agents:
+                self._agents[user_id] = build_agent(store, self.settings, client=self._llm)
+            return self._agents[user_id]

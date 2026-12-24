@@ -4,6 +4,7 @@ Free and open source, nothing runs locally but this app:
   * Chat LLM: free open-weight models on OpenRouter (OpenAI-compatible API), OPENROUTER_API_KEY.
     Free models are often busy, so OpenRouter falls back through RAG_FALLBACK_MODELS.
   * Retrieval: BM25 keyword search in pure Python (no embedding model).
+  * Accounts: Supabase Auth (free tier), SUPABASE_URL + SUPABASE_ANON_KEY.
 """
 
 from __future__ import annotations
@@ -48,6 +49,13 @@ class Settings:
     chunk_overlap: int = field(default_factory=lambda: _int("RAG_CHUNK_OVERLAP", 200))
     top_k: int = field(default_factory=lambda: _int("RAG_TOP_K", 4))
     max_agent_steps: int = field(default_factory=lambda: _int("RAG_MAX_AGENT_STEPS", 4))
+    supabase_url: str = field(default_factory=lambda: os.getenv("SUPABASE_URL", ""))
+    # The project's anon (legacy) or publishable key: safe for clients, never the service key.
+    supabase_key: str = field(
+        default_factory=lambda: (
+            os.getenv("SUPABASE_ANON_KEY") or os.getenv("SUPABASE_PUBLISHABLE_KEY", "")
+        )
+    )
 
 
 def get_settings() -> Settings:

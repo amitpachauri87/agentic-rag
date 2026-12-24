@@ -9,7 +9,9 @@ tool-calling agent (`z-ai/glm-5.3:free` with fallbacks, open weights, free on **
 `OPENROUTER_API_KEY`)
 decides whether to call `search_documents`, which keywords to search, whether to retry with
 synonyms, and answers with `[n]` citations. No model runs locally.
-Exposed via a CLI, a FastAPI service and a browser UI.
+Exposed via a CLI, a FastAPI service and a browser UI. The web app requires login (**Supabase
+Auth**, free tier, `SUPABASE_URL` + `SUPABASE_ANON_KEY`); each user has a private knowledge base
+(`data/index/users/<id>/`, `data/uploads/<id>/`). The CLI works on the shared `data/index/`.
 
 ## Layout
 ```
@@ -21,10 +23,11 @@ src/agentic_rag/
   retriever.py    BM25Store: add / search / remove_source / save / reset (data/index/docs.jsonl)
   ingest.py       load -> chunk -> index pipeline, returns IngestReport
   agent.py        RetrievalAgent: tool-calling loop, step limit, source de-duplication
-  app.py          build_store / build_llm_client (OpenRouter) / build_agent wiring
+  auth.py         SupabaseAuth: sign_up / sign_in / refresh / get_user / sign_out (REST via httpx)
+  app.py          build_store / build_llm_client / build_agent / build_auth, per-user Workspaces
   cli.py          python -m agentic_rag {ingest,ask,chat,stats,reset}
-  api.py          FastAPI: / (browser UI) /health /config /stats /ingest /ask
-  static/         index.html, the browser UI (no external dependencies)
+  api.py          FastAPI: / /login, /auth/{register,login,logout,me}, /stats /ingest /ask (login required)
+  static/         index.html (chat) and login.html (login/registration), no external dependencies
 scripts/run.sh    start/stop/restart/status/logs for the web app
 scripts/test.sh   one-shot install + lint + unit + browser E2E tests (+ --smoke)
 tests/            pytest unit suite; conftest.py has FakeChatClient
@@ -35,9 +38,12 @@ data/sample/      small sample docs for manual testing
 
 ## Conventions
 - **Tests required.** Every behaviour change or new feature ships with tests in `tests/`.
-  Tests must not hit the network: inject `FakeChatClient` from `tests/conftest.py`.
+  Tests must not hit the network: inject `FakeChatClient` and `FakeAuth` from `tests/conftest.py`.
   New components that call an LLM API must accept an injectable client.
 - **UI changes need E2E tests** in `tests/e2e/`. Select elements by `data-testid`.
+- **Auth:** session tokens live only in HttpOnly, SameSite=Lax cookies; never expose them to page
+  scripts. Every route that reads or writes documents must depend on `current_user` and use
+  `Workspaces` for that user's store. Never use the Supabase service_role key.
 - **No secrets in code.** Read API keys (`OPENROUTER_API_KEY`) and all config from the environment. Never commit
   `.env`, keys, or generated indexes (`data/index/`, `data/uploads/` are git-ignored). Add new
   settings to `config.py` *and* `.env.example`.
