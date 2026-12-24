@@ -53,3 +53,13 @@ def test_agent_sends_fallback_models(monkeypatch, store):
     agent = build_agent(store, Settings(), client=client)
     agent.ask("hello")
     assert client.calls[0]["extra_body"] == {"models": ["x:free", "y:free"]}
+
+
+def test_supabase_settings_are_trimmed(monkeypatch):
+    from agentic_rag.config import get_settings
+
+    monkeypatch.setenv("SUPABASE_URL", " https://proj.supabase.co ")
+    monkeypatch.setenv("SUPABASE_ANON_KEY", " sb_publishable_x\n")
+    s = get_settings()
+    assert s.supabase_url == "https://proj.supabase.co"
+    assert s.supabase_key == "sb_publishable_x"
